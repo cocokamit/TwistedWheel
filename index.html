@@ -1,0 +1,2032 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Twisted Wheel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="A 3D name picker wheel with plot twists, bribes, aliens and a lot of bad jokes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@500;700&family=Lilita+One&display=swap">
+<style>
+/* Layout: a velvet-curtain game-show stage (3D wheel) on the left, the host's clipboard (names, chaos dial, scoreboard) on the right. */
+:root {
+  --ink: #170b10;
+  --ink-2: #221117;
+  --ink-3: #2e1720;
+  --line: #4c2734;
+  --curtain-a: #2b0710;
+  --curtain-b: #4d1022;
+  --fg: #fbf1e6;
+  --muted: #c8a8ad;
+  --paper: #fff6e8;
+  --paper-ink: #24100f;
+  --gold: #ffc23d;
+  --gold-hi: #ffe28f;
+  --gold-deep: #c9800f;
+  --gold-shadow: #7c440a;
+  --coral: #ff4f6d;
+  --mint: #2fd39a;
+  --sky: #3fb8ef;
+  --display: "Lilita One", "Arial Black", Impact, sans-serif;
+  --body: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--fg);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.45;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, .chaos-stop:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 2px;
+}
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  height: 100%;
+}
+
+/* ---------- Stage ---------- */
+.stage {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  background:
+    radial-gradient(ellipse 55% 50% at 50% 40%, rgba(255, 194, 61, .20), transparent 70%),
+    radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, .7) 100%),
+    repeating-linear-gradient(90deg, var(--curtain-a) 0, var(--curtain-b) 26px, var(--curtain-a) 58px);
+}
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+  transition: filter .3s;
+}
+.brand {
+  position: absolute;
+  top: 14px;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  z-index: 3;
+  pointer-events: none;
+}
+.brand h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(26px, 3.4vw, 38px);
+  line-height: 1;
+  color: var(--gold);
+  letter-spacing: .02em;
+  text-shadow: 0 3px 0 var(--coral), 0 8px 18px rgba(0, 0, 0, .5);
+}
+.brand h1 span { color: var(--fg); margin-left: .18em; }
+.brand p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.brand small { opacity: .75; }
+
+.hud {
+  position: absolute;
+  top: 16px;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.pill {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: .04em;
+  background: rgba(23, 11, 16, .72);
+  border: 1px solid var(--line);
+  padding: 5px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pill b { color: var(--gold); font-weight: 700; }
+
+.bubble {
+  position: absolute;
+  top: 92px;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  max-width: min(300px, 46%);
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.35;
+  padding: 9px 14px 11px;
+  border-radius: 16px 16px 16px 4px;
+  z-index: 4;
+  opacity: 0;
+  transform: translateY(8px) scale(.96);
+  transform-origin: bottom left;
+  transition: opacity .18s, transform .18s;
+  pointer-events: none;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .4);
+}
+.bubble.show { opacity: 1; transform: none; }
+.bubble .who {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--gold-deep);
+  margin-bottom: 2px;
+}
+
+.spin-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 3;
+  pointer-events: none;
+}
+.spin-btn {
+  pointer-events: auto;
+  font-family: var(--display);
+  font-size: 30px;
+  letter-spacing: .08em;
+  padding: 12px 48px 14px;
+  border-radius: 999px;
+  border: 0;
+  color: var(--paper-ink);
+  background: linear-gradient(var(--gold-hi), var(--gold) 45%, var(--gold-deep));
+  box-shadow: 0 6px 0 var(--gold-shadow), 0 16px 30px rgba(0, 0, 0, .5);
+  cursor: pointer;
+  transition: transform .08s, box-shadow .08s, filter .2s;
+}
+.spin-btn:hover { filter: brightness(1.06); }
+.spin-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--gold-shadow), 0 8px 18px rgba(0, 0, 0, .5); }
+.spin-btn:disabled { filter: saturate(.4) brightness(.75); cursor: progress; }
+.spin-hint { font-size: 12px; color: var(--muted); }
+.spin-hint kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 5px;
+  background: var(--ink-2);
+}
+
+/* Plot twist banner */
+.banner {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  z-index: 6;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(-5deg);
+  width: max-content;
+  max-width: 92%;
+}
+.banner.show { animation: stamp 1.9s cubic-bezier(.2, 1.3, .4, 1) forwards; }
+.banner .big {
+  font-family: var(--display);
+  font-size: clamp(42px, 8vw, 92px);
+  line-height: .95;
+  color: var(--gold);
+  -webkit-text-stroke: 2px var(--curtain-a);
+  text-shadow: 0 6px 0 var(--coral), 0 14px 34px rgba(0, 0, 0, .6);
+}
+.banner .sub {
+  display: inline-block;
+  margin-top: 10px;
+  background: var(--coral);
+  color: var(--paper);
+  font-family: var(--display);
+  font-size: clamp(18px, 2.4vw, 26px);
+  padding: 4px 16px 6px;
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .4);
+}
+@keyframes stamp {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-5deg) scale(2.4); }
+  12% { opacity: 1; transform: translate(-50%, -50%) rotate(-5deg) scale(1); }
+  82% { opacity: 1; transform: translate(-50%, -50%) rotate(-3deg) scale(1.03); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-3deg) scale(.9); }
+}
+
+/* Result card + modal share the overlay */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 3, 6, .5);
+}
+.modal-wrap { z-index: 8; background: rgba(10, 3, 6, .62); }
+.card {
+  width: min(460px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  background: var(--ink-2);
+  border: 2px solid var(--gold);
+  border-radius: 18px;
+  padding: 22px 24px 20px;
+  text-align: center;
+  box-shadow: 0 0 0 6px rgba(255, 194, 61, .13), 0 30px 60px rgba(0, 0, 0, .55);
+}
+.overlay.show .card { animation: pop .5s cubic-bezier(.2, 1.5, .4, 1); }
+.overlay.glitch .card { animation: glitch .45s steps(3) forwards; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes glitch {
+  0% { transform: translate(0); filter: none; }
+  25% { transform: translate(-8px, 3px) skewX(12deg); filter: hue-rotate(90deg); }
+  50% { transform: translate(9px, -4px) skewX(-14deg); filter: invert(1); }
+  75% { transform: translate(-4px, 2px) scaleY(.3); }
+  100% { transform: scale(0, .02); opacity: 0; }
+}
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.card .title {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(34px, 6vw, 56px);
+  line-height: 1.02;
+  color: var(--gold);
+  margin: 8px 0 12px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-shadow: 0 4px 0 var(--gold-shadow);
+}
+.card .quip { margin: 0; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.card .foot { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.card .actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.modal-card { text-align: left; }
+.modal-card h2 {
+  margin: 0 0 10px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 28px;
+  color: var(--gold);
+}
+.modal-card .body { font-size: 15px; }
+.modal-card .actions { justify-content: flex-end; }
+.terms {
+  max-height: 210px;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--paper-ink);
+  border-radius: 8px;
+  padding: 12px 14px 12px 34px;
+  font-size: 13px;
+  margin: 0;
+}
+.terms li + li { margin-top: 6px; }
+.captcha {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+.captcha button {
+  aspect-ratio: 1;
+  max-width: 100%;
+  font-size: 40px;
+  background: var(--ink-3);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.captcha button[aria-pressed="true"] { border-color: var(--sky); background: var(--ink); box-shadow: inset 0 0 0 3px var(--sky); }
+.ad {
+  background: linear-gradient(135deg, var(--sky), var(--mint));
+  color: var(--paper-ink);
+  border-radius: 10px;
+  padding: 16px;
+}
+.ad strong { font-family: var(--display); font-weight: 400; font-size: 26px; display: block; line-height: 1.05; }
+.ad p { margin: 8px 0 0; font-size: 14px; }
+.ad .fine { font-size: 11px; opacity: .8; }
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--ink-3);
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .08s;
+}
+.btn:hover { border-color: var(--gold-deep); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn-primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--paper-ink);
+}
+.btn-primary:hover { background: var(--gold-hi); }
+.btn-sm { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+
+.stop-btn {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 62%;
+  transform: translate(-50%, -50%);
+  font-family: var(--display);
+  font-size: 24px;
+  letter-spacing: .05em;
+  padding: 12px 26px;
+  border-radius: 12px;
+  border: 3px solid var(--paper);
+  background: var(--coral);
+  color: var(--paper);
+  cursor: pointer;
+  box-shadow: 0 8px 0 var(--curtain-a), 0 14px 30px rgba(0, 0, 0, .5);
+  transition: left .18s ease-out, top .18s ease-out;
+  animation: throb .6s ease-in-out infinite alternate;
+}
+@keyframes throb { to { scale: 1.08; } }
+
+/* Movie trailer letterbox */
+.lb { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 5; transition: height .7s ease; }
+.lb.top { top: 0; }
+.lb.bot { bottom: 0; }
+.stage.cinema .lb { height: 14%; }
+.trailer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3.5%;
+  z-index: 6;
+  text-align: center;
+  padding-inline: 16px;
+  font-family: var(--display);
+  color: var(--paper);
+  font-size: clamp(18px, 3.2vw, 32px);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity .4s;
+  pointer-events: none;
+}
+.trailer.show { opacity: 1; }
+
+/* Time travel VHS look */
+.vhs-tag {
+  position: absolute;
+  top: 74px;
+  right: max(20px, env(safe-area-inset-right, 0px));
+  z-index: 5;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 22px;
+  color: var(--paper);
+  text-shadow: 2px 0 var(--coral), -2px 0 var(--sky);
+}
+.stage.vhs canvas { filter: sepia(.75) hue-rotate(-30deg) saturate(1.7) contrast(1.15) blur(.4px); }
+.stage.vhs::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 2px, transparent 2px 4px);
+}
+.stage.vhs .vhs-tag { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ---------- Panel ---------- */
+.panel {
+  background: var(--ink-2);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  padding-block: 20px 28px;
+  padding-left: max(20px, env(safe-area-inset-left, 0px));
+  padding-right: max(20px, env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sec-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 20px;
+  letter-spacing: .03em;
+  color: var(--gold);
+}
+.sec-h .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: 0; }
+textarea {
+  width: 100%;
+  min-height: 190px;
+  resize: vertical;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  font-size: 15px;
+}
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+.chaos input[type=range] { width: 100%; accent-color: var(--coral); margin: 0; }
+.chaos-stops { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.chaos-stop {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.chaos-stop[aria-pressed="true"] { color: var(--paper-ink); background: var(--coral); }
+.chaos-desc {
+  margin: 0;
+  font-size: 14px;
+  background: var(--ink);
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.toggle { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--gold); margin: 0; }
+
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stat {
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  min-width: 0;
+}
+.stat .k { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.stat .v { font-family: var(--display); font-size: 28px; line-height: 1.1; color: var(--fg); font-variant-numeric: tabular-nums; }
+.stat .s { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+
+.history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.history li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  border-left: 3px solid var(--mint);
+}
+.history li.twisted { border-left-color: var(--coral); }
+.history .n { grid-row: span 2; font-family: var(--mono); font-size: 12px; color: var(--muted); padding-top: 2px; font-variant-numeric: tabular-nums; }
+.history .w { font-weight: 800; overflow-wrap: anywhere; }
+.history .via { font-size: 12px; color: var(--muted); }
+.empty { font-size: 13px; color: var(--muted); margin: 0; }
+
+.foot-note { font-size: 12px; color: var(--muted); margin: 0; }
+
+@media (max-width: 900px) {
+  html, body { height: auto; }
+  .app { grid-template-columns: 1fr; height: auto; }
+  .stage { height: 74svh; min-height: 460px; }
+  .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .brand p { font-size: 12px; }
+}
+@media (max-width: 640px) {
+  .bubble {
+    top: auto;
+    bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 104px);
+    left: 50%;
+    max-width: calc(100% - 32px);
+    width: max-content;
+    font-size: 14px;
+    border-radius: 16px;
+    transform: translate(-50%, 8px) scale(.96);
+  }
+  .bubble.show { transform: translate(-50%, 0); }
+  #hudChaos { display: none; }
+  .brand p { max-width: 58vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner.show { animation-duration: 1.4s; }
+  .stop-btn { animation: none; }
+  .overlay.show .card { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="stage" id="stage" aria-label="Wheel stage">
+    <canvas id="gl" aria-label="The wheel. Click it to spin, or poke its face."></canvas>
+
+    <header class="brand">
+      <h1>Twisted<span>Wheel</span></h1>
+      <p>A totally fair* name picker <small>*fairness sold separately</small></p>
+    </header>
+
+    <div class="hud">
+      <div class="pill">Wheel trust <b id="hudTrust">100%</b></div>
+      <div class="pill" id="hudChaos">Chaos: Spicy</div>
+    </div>
+
+    <div class="bubble" id="bubble" role="status" aria-live="polite"><span class="who">The wheel says</span><span id="bubbleText"></span></div>
+
+    <div class="banner" id="banner" aria-hidden="true">
+      <div class="big">PLOT TWIST!</div>
+      <div class="sub" id="bannerSub">Moonwalk</div>
+    </div>
+
+    <div class="lb top"></div>
+    <div class="lb bot"></div>
+    <div class="trailer" id="trailer"></div>
+    <div class="vhs-tag" id="vhsTag" hidden>◀◀ REWIND</div>
+
+    <button class="stop-btn" id="stopBtn" hidden>PLEASE STOP</button>
+
+    <div class="spin-wrap">
+      <button class="spin-btn" id="spinBtn">SPIN</button>
+      <div class="spin-hint">or press <kbd>Space</kbd></div>
+    </div>
+
+    <div class="overlay" id="result" hidden>
+      <div class="card" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+        <div class="eyebrow" id="resEyebrow">The wheel has chosen</div>
+        <h2 class="title" id="resTitle">Somebody</h2>
+        <p class="quip" id="resQuip"></p>
+        <p class="foot" id="resFoot" hidden></p>
+        <div class="actions" id="resActions">
+          <button class="btn" id="resClose">Close</button>
+          <button class="btn btn-primary" id="resAgain">Spin again</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay modal-wrap" id="modal" hidden>
+      <div class="card modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <h2 id="modalTitle">Title</h2>
+        <div class="body" id="modalBody"></div>
+        <div class="actions" id="modalActions"></div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="panel" aria-label="Controls">
+    <section class="sec">
+      <h2 class="sec-h">Contestants <span class="meta" id="nameCount">8 names</span></h2>
+      <label for="names" class="hint">One name per line. Up to 60.</label>
+      <textarea id="names" spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn btn-sm" id="shuffleBtn">Shuffle</button>
+        <button class="btn btn-sm" id="sillyBtn">Load silly names</button>
+        <button class="btn btn-sm" id="clearBtn">Clear</button>
+      </div>
+    </section>
+
+    <section class="sec chaos">
+      <h2 class="sec-h">Chaos level <span class="meta" id="twistOdds">60% twist odds</span></h2>
+      <input type="range" id="chaos" min="0" max="3" step="1" value="2" aria-describedby="chaosDesc">
+      <div class="chaos-stops" id="chaosStops">
+        <button class="chaos-stop" data-v="0">Honest</button>
+        <button class="chaos-stop" data-v="1">Mild</button>
+        <button class="chaos-stop" data-v="2">Spicy</button>
+        <button class="chaos-stop" data-v="3">Unhinged</button>
+      </div>
+      <p class="chaos-desc" id="chaosDesc"></p>
+    </section>
+
+    <section class="sec">
+      <label class="toggle"><input type="checkbox" id="removeWinner"> Remove the winner after each pick</label>
+      <label class="toggle"><input type="checkbox" id="soundOn" checked> Sound effects</label>
+    </section>
+
+    <section class="sec">
+      <h2 class="sec-h">Scoreboard</h2>
+      <div class="stats">
+        <div class="stat"><div class="k">Spins</div><div class="v" id="stSpins">0</div></div>
+        <div class="stat"><div class="k">Plot twists</div><div class="v" id="stTwists">0</div><div class="s" id="stSeen">0 of 25 seen</div></div>
+        <div class="stat"><div class="k">Trust</div><div class="v" id="stTrust">100%</div><div class="s" id="stTrustLabel">Trustworthy-ish</div></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2 class="sec-h">Hall of fame <button class="btn btn-sm" id="clearHistory">Clear</button></h2>
+      <ol class="history" id="history"></ol>
+      <p class="empty" id="historyEmpty">Nobody has won anything yet. The wheel is waiting.</p>
+    </section>
+
+    <p class="foot-note">Every pick starts from a fair, crypto-random draw. What happens after that is between you and the wheel. Set chaos to Honest when the decision actually matters.</p>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+
+/* =========================================================
+   Utilities
+   ========================================================= */
+const TAU = Math.PI * 2;
+const $ = (s) => document.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function rnd() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+const rand = (a, b) => a + rnd() * (b - a);
+const randInt = (n) => Math.floor(rnd() * n);
+const pick = (arr) => arr[randInt(arr.length)];
+const norm = (a) => ((a % TAU) + TAU) % TAU;
+const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => (v[k] ?? ''));
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = randInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function otherIndex(i, n) { const j = randInt(n - 1); return j >= i ? j + 1 : j; }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const ease = {
+  linear: (t) => t,
+  inQuad: (t) => t * t,
+  outCubic: (t) => 1 - Math.pow(1 - t, 3),
+  outQuart: (t) => 1 - Math.pow(1 - t, 4),
+  outQuint: (t) => 1 - Math.pow(1 - t, 5),
+  inOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  outBack: (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
+};
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('twistedwheel:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('twistedwheel:' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+
+/* =========================================================
+   Copy (the jokes live here)
+   ========================================================= */
+const DEFAULT_NAMES = ['Alex', 'Bea', 'Carlos', 'Dana', 'Eli', 'Fatima', 'Gus', 'Hana'];
+const SILLY_NAMES = ['Captain Obvious', 'Duke of Snacks', 'Agent Nap', 'Professor Wobble', 'Big Steve', 'Tiny Steve', 'Grandma Turbo', 'The Intern', 'Sir Loin', 'Lady Gaggle'];
+
+const SPIN_LINES = [
+  'Wheeeeee!', 'Calculating destiny...', 'Consulting my horoscope...', "Don't blink.",
+  "I've trained for this my whole life. It started 4 seconds ago.",
+  'Spinning at 3,000 RPM. Rotations Per Mood.', "Somebody's about to have a day.", 'No refunds.',
+  "I'm not rigged. I'm spirited.", 'Hold on to your names!', 'This counts as my cardio.',
+  'Weeeee! (professionally)', 'Round and round she goes...', 'Rolling the cosmic dice. Well, the cosmic circle.',
+];
+const WIN_QUIPS = [
+  'The wheel has spoken. The wheel will not be taking questions.',
+  'Congratulations, {n}! Your prize is responsibility.',
+  '{n} wins! Collect your prize at the front desk. There is no front desk.',
+  "It's {n}! Somewhere, a mom is very proud.",
+  '{n} has been selected. Resistance is futile.',
+  "Fate didn't even hesitate on {n}. Honestly, kind of rude.",
+  '{n}! This result is legally binding in zero countries.',
+  '{n} wins. Everyone else: there is always next spin.',
+  'The council of slices has chosen {n}.',
+  'Winner: {n}. Odds of this happening: 100%, apparently.',
+  'No tricks this time. {n}, fair and square. Suspicious, right?',
+];
+const IDLE_LINES = [
+  "Spin me. I'm literally begging.", "I'm not saying I'm rigged. I'm also not NOT saying it.",
+  "Fun fact: I've never been to a gym, but I do a lot of reps.", 'I was a pizza in a past life.',
+  'Click my face. I dare you.', "I'm a wheel, not a cop. Spin whenever.", 'My therapist says I go in circles.',
+  "Every spin is a new beginning. Also a new ending. That's how circles work.",
+  "Do you ever think about how I never get to pick anything for myself?",
+  "I can see you. I have eyes. Wheels aren't supposed to have eyes.",
+  "Turn the chaos up. I won't tell anyone.", 'Someone in that list is about to have the best day of their life. Or a mildly okay one.',
+];
+const POKE_LINES = ['Ow!', "Hey! That's my face.", 'Boop received.', 'Personal space, please.', 'Do that again and I pick you. Wait, you\'re not on the list.', 'I bruise easily. I am made of pixels.', 'Rude.', 'That tickles.', "I'm telling the pointer."];
+const DECLINES = ['nah', "I'm good, thanks.", 'new phone who dis', "I'm washing my hair that day.", 'Let me check with my lawyer. My lawyer says no.', 'Can I phone a friend? The friend also says no.'];
+const BRIBE_ITEMS = ['half a sandwich', 'a coupon for one (1) hug', 'a very shiny rock', 'a cold french fry', 'two expired bus tickets', 'a drawing of a horse'];
+const CHAOS = [
+  { name: 'Honest', odds: 0, desc: 'Boring but fair. No twists, no jokes at your expense. Use this when the decision actually matters.' },
+  { name: 'Mild', odds: 0.35, desc: 'A little drama now and then: fake-outs, phone calls, a tired wheel. The winner is always a real person.' },
+  { name: 'Spicy', odds: 0.6, desc: 'Frequent plot twists. Bribes, a pointer on strike, identity theft, terms and conditions, pizza.' },
+  { name: 'Unhinged', odds: 0.9, desc: 'Almost every spin goes off the rails. Aliens. Gravity failures. The wheel may nominate itself.' },
+];
+
+/* =========================================================
+   State
+   ========================================================= */
+const state = {
+  names: store.get('names', DEFAULT_NAMES),
+  chaos: store.get('chaos', 2),
+  removeWinner: store.get('removeWinner', false),
+  sound: store.get('sound', true),
+  busy: false,
+  spins: 0,
+  twists: 0,
+  seen: new Set(),
+  trust: 100,
+  history: [],
+  pendingRemoval: null,
+  lastTwist: null,
+  bag: [],
+};
+if (!Array.isArray(state.names)) state.names = DEFAULT_NAMES.slice();
+
+/* =========================================================
+   Sound (all synthesized, no files)
+   ========================================================= */
+const Sound = {
+  ctx: null, master: null, lastTick: 0, noiseBuf: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.55;
+    this.master.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate;
+    this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  },
+  get ok() { return !!this.ctx && state.sound; },
+  tone(freq, dur, { type = 'sine', vol = 0.2, at = 0, slideTo = null, attack = 0.005, dest = null } = {}) {
+    if (!this.ok) return;
+    const c = this.ctx, t = c.currentTime + at;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(dest || this.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  },
+  noise(dur, { vol = 0.2, at = 0, type = 'bandpass', f = 1000, f2 = null, q = 1, dest = null } = {}) {
+    if (!this.ok) return;
+    const c = this.ctx, t = c.currentTime + at;
+    const src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    const fl = c.createBiquadFilter(); fl.type = type; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f, t);
+    if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(fl).connect(g).connect(dest || this.master);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+  },
+  tick() {
+    const now = performance.now();
+    if (now - this.lastTick < 38) return;
+    this.lastTick = now;
+    this.tone(1900, 0.025, { type: 'square', vol: 0.045 });
+  },
+  scratch() { this.noise(0.16, { f: 500, f2: 3200, q: 4, vol: 0.5 }); this.noise(0.24, { at: 0.16, f: 3000, f2: 350, q: 4, vol: 0.45 }); },
+  fanfare() { [523, 659, 784, 1047].forEach((f, k) => this.tone(f, k === 3 ? 0.7 : 0.16, { type: 'triangle', vol: 0.22, at: k * 0.12 })); },
+  sad() {
+    [392, 370, 349].forEach((f, k) => this.tone(f, 0.42, { type: 'sawtooth', vol: 0.07, at: k * 0.45 }));
+    if (!this.ok) return;
+    const c = this.ctx, t = c.currentTime + 1.35;
+    const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 330; lfo.frequency.value = 6; lg.gain.value = 9;
+    lfo.connect(lg).connect(o.frequency);
+    g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+    o.connect(g).connect(this.master); o.start(t); lfo.start(t); o.stop(t + 1.25); lfo.stop(t + 1.25);
+  },
+  boing() { this.tone(160, 0.45, { vol: 0.3, slideTo: 720 }); },
+  pop() { this.tone(420, 0.09, { vol: 0.16, slideTo: 980 }); },
+  whoosh() { this.noise(0.75, { f: 250, f2: 2600, q: 0.8, vol: 0.28 }); },
+  ding() { this.tone(1320, 0.8, { vol: 0.2 }); },
+  cash() { this.tone(1568, 0.12, { type: 'square', vol: 0.07 }); this.tone(2093, 0.55, { type: 'square', vol: 0.06, at: 0.1 }); this.noise(0.2, { type: 'highpass', f: 5000, vol: 0.18, at: 0.06 }); },
+  dun() { [196, 185, 139].forEach((f, k) => this.tone(f, k === 2 ? 1.2 : 0.34, { type: 'sawtooth', vol: 0.12, at: k * 0.4 })); },
+  ring() { for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { this.tone(1250, 0.05, { vol: 0.1, at: r * 0.7 + k * 0.06 }); this.tone(1560, 0.05, { vol: 0.08, at: r * 0.7 + k * 0.06 + 0.03 }); } },
+  ufo() { for (let k = 0; k < 10; k++) this.tone(k % 2 ? 520 : 780, 0.22, { type: 'sine', vol: 0.1, at: k * 0.18, slideTo: k % 2 ? 780 : 520 }); },
+  cymbal() { this.noise(1.3, { type: 'highpass', f: 6500, vol: 0.22 }); },
+  drumroll(seconds) {
+    if (!this.ok) return () => {};
+    const bus = this.ctx.createGain(); bus.connect(this.master);
+    const hits = Math.floor(seconds / 0.05);
+    for (let k = 0; k < hits; k++) this.noise(0.05, { type: 'bandpass', f: 1800, q: 0.7, vol: 0.12 + 0.06 * Math.sin(k / 3), at: k * 0.05, dest: bus });
+    return () => { bus.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.02); setTimeout(() => bus.disconnect(), 400); };
+  },
+};
+
+/* =========================================================
+   Three.js scene
+   ========================================================= */
+const stage = $('#stage');
+const canvas = $('#gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
+
+scene.add(new THREE.HemisphereLight(0xfff1dc, 0x3a1020, 1.25));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.2); keyLight.position.set(3, 6, 10); scene.add(keyLight);
+const warm = new THREE.PointLight(0xff4f6d, 40, 40); warm.position.set(-7, -3, 5); scene.add(warm);
+const cool = new THREE.PointLight(0x3fb8ef, 30, 40); cool.position.set(7, 4, 5); scene.add(cool);
+
+// Floating dust in the spotlight
+{
+  const g = new THREE.BufferGeometry(); const N = 260; const p = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { p[i * 3] = rand(-14, 14); p[i * 3 + 1] = rand(-9, 11); p[i * 3 + 2] = rand(-18, -4); }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const dust = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffd98a, size: 0.07, transparent: true, opacity: 0.55, depthWrite: false }));
+  dust.name = 'dust'; scene.add(dust);
+}
+
+const R = 3, DEPTH = 0.34, HUB_R = 0.8;
+const PALETTE = ['#ff4f6d', '#ffc23d', '#2fd39a', '#3fb8ef', '#c084fc', '#ff8a3d', '#f472b6', '#a3e635'];
+const LABEL_INNER = HUB_R + 0.14, LABEL_OUTER = R - 0.14;
+
+const wheelRoot = new THREE.Group(); scene.add(wheelRoot);     // the whole machine (gets abducted)
+const wheel = new THREE.Group(); wheelRoot.add(wheel);         // the spinning part
+const sliceGroup = new THREE.Group(); wheel.add(sliceGroup);
+const pegGroup = new THREE.Group(); wheel.add(pegGroup);
+
+const goldMat = new THREE.MeshStandardMaterial({ color: 0xffc23d, metalness: 0.85, roughness: 0.28 });
+const rimMat = goldMat.clone();
+const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.06, 0.16, 20, 160), rimMat);
+rim.position.z = DEPTH * 0.5; wheel.add(rim);
+const backDisc = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.9, R + 0.9, 0.3, 96), new THREE.MeshStandardMaterial({ color: 0x1c0a10, roughness: 0.7, metalness: 0.2 }));
+backDisc.rotation.x = Math.PI / 2; backDisc.position.z = -0.25; wheelRoot.add(backDisc);
+const frameRing = new THREE.Mesh(new THREE.TorusGeometry(R + 0.62, 0.22, 20, 160), new THREE.MeshStandardMaterial({ color: 0x6e1426, metalness: 0.5, roughness: 0.35 }));
+frameRing.position.z = DEPTH * 0.4; wheelRoot.add(frameRing);
+
+// Marquee bulbs
+const bulbs = [];
+{
+  const geo = new THREE.SphereGeometry(0.1, 16, 12); const NB = 36;
+  for (let k = 0; k < NB; k++) {
+    const a = (k / NB) * TAU;
+    const m = new THREE.MeshStandardMaterial({ color: 0xfff1c9, emissive: 0xffc23d, emissiveIntensity: 1, roughness: 0.3 });
+    const b = new THREE.Mesh(geo, m); b.position.set(Math.cos(a) * (R + 0.62), Math.sin(a) * (R + 0.62), DEPTH * 0.4 + 0.2);
+    wheelRoot.add(b); bulbs.push(b);
+  }
+}
+
+// Hub with a face
+const hub = new THREE.Mesh(new THREE.CylinderGeometry(HUB_R, HUB_R + 0.08, 0.36, 64), goldMat);
+hub.rotation.x = Math.PI / 2; hub.position.z = DEPTH + 0.1; wheelRoot.add(hub);
+const faceCanvas = document.createElement('canvas'); faceCanvas.width = faceCanvas.height = 256;
+const faceTex = new THREE.CanvasTexture(faceCanvas); faceTex.colorSpace = THREE.SRGBColorSpace;
+const face = new THREE.Mesh(new THREE.CircleGeometry(HUB_R - 0.06, 64), new THREE.MeshBasicMaterial({ map: faceTex, toneMapped: false }));
+face.position.z = DEPTH + 0.29; wheelRoot.add(face);
+
+// Pointer (pivot at top so it can flap)
+const pointerPivot = new THREE.Group(); pointerPivot.position.set(0, R + 0.95, DEPTH + 0.42); wheelRoot.add(pointerPivot);
+{
+  const s = new THREE.Shape(); s.moveTo(-0.36, 0); s.lineTo(0.36, 0); s.lineTo(0, -1.05); s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3 });
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xff4f6d, metalness: 0.2, roughness: 0.35 }));
+  m.position.z = -0.08; pointerPivot.add(m);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), goldMat); cap.position.z = 0.12; pointerPivot.add(cap);
+}
+const pointerHome = pointerPivot.position.clone();
+
+/* ---------- Face drawing ---------- */
+const faceState = { mood: 'idle', lockUntil: 0, lockMood: null, ex: 0, ey: 0, blink: false, key: '' };
+function setMood(m, ms = 1500) { faceState.lockMood = m; faceState.lockUntil = performance.now() + ms; }
+function drawFace(mood, ex, ey, blink) {
+  const g = faceCanvas.getContext('2d'); const S = 256, C = 128;
+  g.clearRect(0, 0, S, S);
+  const grd = g.createRadialGradient(96, 84, 10, C, C, 130);
+  grd.addColorStop(0, '#fff3c2'); grd.addColorStop(0.55, '#ffc23d'); grd.addColorStop(1, '#c9800f');
+  g.fillStyle = grd; g.beginPath(); g.arc(C, C, C, 0, TAU); g.fill();
+  const INK = '#2a1206';
+  g.strokeStyle = INK; g.fillStyle = INK; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 9;
+  const L = [86, 108], Rr = [170, 108];
+  const eyeWhite = (x, y, r) => { g.fillStyle = '#fffdf7'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.lineWidth = 5; g.stroke(); g.fillStyle = INK; };
+  const pupil = (x, y, r = 10) => { g.beginPath(); g.arc(x + ex * 9, y + ey * 8, r, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x + ex * 9 - 3, y + ey * 8 - 4, 3, 0, TAU); g.fill(); g.fillStyle = INK; };
+  const closed = (x, y) => { g.lineWidth = 8; g.beginPath(); g.arc(x, y - 6, 18, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); };
+  const happyEye = (x, y) => { g.lineWidth = 9; g.beginPath(); g.arc(x, y + 8, 18, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke(); };
+  g.lineWidth = 9;
+  switch (mood) {
+    case 'happy':
+      happyEye(...L); happyEye(...Rr);
+      g.beginPath(); g.moveTo(74, 150); g.quadraticCurveTo(C, 232, 182, 150); g.closePath(); g.fill();
+      g.fillStyle = '#ff6b81'; g.beginPath(); g.arc(C, 186, 18, 0, Math.PI); g.fill();
+      break;
+    case 'dizzy':
+      for (const [x, y] of [L, Rr]) { g.lineWidth = 5; g.beginPath(); for (let a = 0; a < 5 * Math.PI; a += 0.2) { const r = 2 + a * 1.4; g.lineTo(x + Math.cos(a + performance.now() / 120) * r, y + Math.sin(a + performance.now() / 120) * r); } g.stroke(); }
+      g.lineWidth = 8; g.beginPath(); g.moveTo(84, 178); for (let x = 84; x <= 172; x += 4) g.lineTo(x, 178 + Math.sin(x / 7) * 7); g.stroke();
+      break;
+    case 'shock':
+      eyeWhite(...L, 26); eyeWhite(...Rr, 26); pupil(...L, 6); pupil(...Rr, 6);
+      g.beginPath(); g.ellipse(C, 182, 20, 26, 0, 0, TAU); g.fill();
+      break;
+    case 'sly':
+      eyeWhite(...L, 22); eyeWhite(...Rr, 22); pupil(L[0] + 6, L[1] + 4, 9); pupil(Rr[0] + 6, Rr[1] + 4, 9);
+      g.fillStyle = '#f2ad2c'; g.fillRect(58, 84, 56, 22); g.fillRect(142, 84, 56, 22); g.fillStyle = INK;
+      g.lineWidth = 7; g.beginPath(); g.moveTo(62, 106); g.lineTo(110, 106); g.moveTo(146, 106); g.lineTo(194, 106); g.stroke();
+      g.lineWidth = 8; g.beginPath(); g.moveTo(150, 56); g.lineTo(196, 70); g.stroke();
+      g.lineWidth = 9; g.beginPath(); g.moveTo(88, 176); g.quadraticCurveTo(140, 186, 176, 156); g.stroke();
+      break;
+    case 'sleepy':
+      closed(...L); closed(...Rr);
+      g.lineWidth = 8; g.beginPath(); g.ellipse(C, 180, 14, 9, 0, 0, TAU); g.stroke();
+      g.font = 'bold 34px sans-serif'; g.fillText('z', 196, 70); g.font = 'bold 24px sans-serif'; g.fillText('z', 220, 44);
+      break;
+    case 'sad':
+      eyeWhite(...L, 22); eyeWhite(...Rr, 22); pupil(L[0], L[1] + 6, 9); pupil(Rr[0], Rr[1] + 6, 9);
+      g.lineWidth = 7; g.beginPath(); g.moveTo(64, 78); g.lineTo(106, 70); g.moveTo(192, 78); g.lineTo(150, 70); g.stroke();
+      g.lineWidth = 9; g.beginPath(); g.arc(C, 204, 40, 1.2 * Math.PI, 1.8 * Math.PI); g.stroke();
+      g.fillStyle = '#3fb8ef'; g.beginPath(); g.moveTo(70, 132); g.quadraticCurveTo(58, 156, 70, 160); g.quadraticCurveTo(82, 156, 70, 132); g.fill();
+      break;
+    case 'evil':
+      eyeWhite(...L, 22); eyeWhite(...Rr, 22); pupil(...L, 9); pupil(...Rr, 9);
+      g.lineWidth = 10; g.beginPath(); g.moveTo(60, 70); g.lineTo(110, 92); g.moveTo(196, 70); g.lineTo(146, 92); g.stroke();
+      g.beginPath(); g.moveTo(70, 156); g.quadraticCurveTo(C, 214, 186, 156); g.quadraticCurveTo(C, 176, 70, 156); g.fill();
+      g.strokeStyle = '#fffdf7'; g.lineWidth = 3; for (let x = 92; x <= 164; x += 18) { g.beginPath(); g.moveTo(x, 166); g.lineTo(x, 182); g.stroke(); }
+      break;
+    default: // idle
+      if (blink) { closed(...L); closed(...Rr); } else { eyeWhite(...L, 22); eyeWhite(...Rr, 22); pupil(...L); pupil(...Rr); }
+      g.lineWidth = 9; g.beginPath(); g.arc(C, 146, 46, 0.18 * Math.PI, 0.82 * Math.PI); g.stroke();
+      g.fillStyle = 'rgba(255,79,109,.35)'; g.beginPath(); g.arc(62, 160, 16, 0, TAU); g.arc(194, 160, 16, 0, TAU); g.fill();
+  }
+  faceTex.needsUpdate = true;
+}
+
+/* ---------- Slices & labels ---------- */
+let slices = [];
+let builtKey = '';
+let placeholder = false;
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+function luminance(hex) {
+  const c = new THREE.Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+function labelTexture(text, bg, w, h) {
+  const cw = 640, ch = Math.max(56, Math.round(cw * h / w));
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const g = cv.getContext('2d');
+  const font = (sz) => `${sz}px "Lilita One", "Arial Black", Impact, sans-serif`;
+  const maxW = cw - 44;
+  let size = Math.min(ch * 0.74, 96);
+  g.font = font(size);
+  let t = text;
+  let tw = g.measureText(t).width;
+  if (tw > maxW) { size = Math.max(size * maxW / tw, 30); g.font = font(size); }
+  while (g.measureText(t).width > maxW && t.length > 2) t = t.slice(0, -2) + '…';
+  const darkText = luminance(bg) > 0.45;
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.fillStyle = darkText ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.35)';
+  g.fillText(t, cw - 22, ch / 2 + size * 0.06 + 3);
+  g.fillStyle = darkText ? '#24100f' : '#fffaf0';
+  g.fillText(t, cw - 22, ch / 2 + size * 0.06);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = maxAniso;
+  return tex;
+}
+function setLabel(i, text, bg) {
+  const sl = slices[i]; if (!sl) return;
+  sl.label.material.map?.dispose();
+  sl.label.material.map = labelTexture(text, bg || sl.color, sl.lw, sl.lh);
+  sl.label.material.needsUpdate = true;
+}
+function disposeSlices() {
+  for (const sl of slices) {
+    sl.mesh.geometry.dispose(); sl.mat.dispose();
+    sl.label.material.map?.dispose(); sl.label.material.dispose(); sl.label.geometry.dispose();
+  }
+  sliceGroup.clear();
+  pegGroup.children.forEach((p) => p.geometry.dispose()); pegGroup.clear();
+  slices = [];
+}
+function buildWheel(names, isPlaceholder = false) {
+  disposeSlices();
+  placeholder = isPlaceholder;
+  const n = names.length, s = TAU / n;
+  const curveSegments = Math.max(3, Math.ceil(160 / n));
+  for (let i = 0; i < n; i++) {
+    let color = isPlaceholder ? (i % 2 ? '#5b3440' : '#74434f') : PALETTE[i % PALETTE.length];
+    if (!isPlaceholder && i === n - 1 && n > 1 && color === slices[0].color) color = PALETTE[(i + 2) % PALETTE.length];
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0); shape.absarc(0, 0, R, i * s, (i + 1) * s, false); shape.lineTo(0, 0);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: DEPTH, curveSegments, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 2 });
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.05, toneMapped: false });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.userData.slice = i;
+    sliceGroup.add(mesh);
+    const c = (i + 0.5) * s;
+    const lw = LABEL_OUTER - LABEL_INNER;
+    const rc = (LABEL_INNER + LABEL_OUTER) / 2;
+    const chord = 2 * (LABEL_INNER + 0.35) * Math.sin(Math.min(s, Math.PI) / 2);
+    const lh = Math.min(0.56, chord * 0.86);
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(lw, lh), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+    label.position.set(Math.cos(c) * rc, Math.sin(c) * rc, DEPTH + 0.036);
+    label.rotation.z = c;
+    mesh.add(label);
+    slices.push({ name: names[i], color, mat, mesh, label, lw, lh, home: label.position.clone(), homeRot: c });
+    label.material.map = labelTexture(names[i], color, lw, lh);
+  }
+  if (n <= 48) {
+    const pg = new THREE.SphereGeometry(0.065, 12, 10);
+    for (let i = 0; i < n; i++) {
+      const a = i * s; const p = new THREE.Mesh(pg, goldMat);
+      p.position.set(Math.cos(a) * (R - 0.09), Math.sin(a) * (R - 0.09), DEPTH + 0.06);
+      pegGroup.add(p);
+    }
+  }
+  builtKey = (isPlaceholder ? 'ph:' : '') + names.join('\u0001');
+  lastBoundary = boundaryIndex();
+}
+function ensureWheel() {
+  const ok = state.names.length >= 2;
+  const key = ok ? state.names.join('\u0001') : 'ph:' + ['Add names', 'to the list', 'then spin', 'me'].join('\u0001');
+  if (key === builtKey) return;
+  if (ok) buildWheel(state.names); else buildWheel(['Add names', 'to the list', 'then spin', 'me'], true);
+}
+
+/* ---------- Geometry helpers ---------- */
+const N = () => slices.length;
+const nm = (i) => slices[i]?.name ?? '???';
+function currentIndex() { const s = TAU / N(); return Math.floor(norm(Math.PI / 2 - wheel.rotation.z) / s) % N(); }
+function boundaryIndex() { return N() ? Math.floor((Math.PI / 2 - wheel.rotation.z) / (TAU / N())) : 0; }
+function angDiff(a, b) { let d = norm(b - a); if (d > Math.PI) d -= TAU; return d; }
+/** Rotation that puts slice i (at fraction f across it) under the pointer. dir -1 = clockwise, +1 = counter, 0 = shortest. */
+function targetFor(i, dir = -1, turns = 0, frac = null) {
+  const s = TAU / N(); const f = frac ?? rand(0.18, 0.82);
+  const desired = Math.PI / 2 - (i + f) * s;
+  const cur = wheel.rotation.z;
+  if (dir === 0) return cur + angDiff(cur, desired);
+  if (dir < 0) return cur - norm(cur - desired) - turns * TAU;
+  return cur + norm(desired - cur) + turns * TAU;
+}
+
+/* ---------- Tweens ---------- */
+const tweens = new Set();
+function tween(dur, update, easing = ease.linear) {
+  return new Promise((res) => tweens.add({ start: performance.now(), dur: Math.max(1, dur), update, easing, res }));
+}
+function rotTo(target, dur, easing = ease.outQuart) {
+  const from = wheel.rotation.z;
+  return tween(dur, (e) => { wheel.rotation.z = from + (target - from) * e; }, easing);
+}
+function spinToIndex(i, { turns = 5, dur = null, dir = -1, easing = ease.outQuart, frac = null } = {}) {
+  const target = targetFor(i, dir, turns, frac);
+  const d = dur ?? (4600 + turns * 180 + rand(0, 600));
+  return rotTo(target, d, easing);
+}
+
+/* ---------- Bulbs ---------- */
+let bulbMode = 'idle', bulbUntil = 0;
+function setBulbs(mode, ms = 1500) { bulbMode = mode; bulbUntil = performance.now() + ms; }
+const C_GOLD = new THREE.Color('#ffc23d'), C_RED = new THREE.Color('#ff2d4d'), C_MINT = new THREE.Color('#2fd39a'), C_SKY = new THREE.Color('#3fb8ef');
+function updateBulbs(t, spinning) {
+  const mode = performance.now() < bulbUntil ? bulbMode : (spinning ? 'spin' : 'idle');
+  bulbs.forEach((b, k) => {
+    const m = b.material; let on, col = C_GOLD;
+    if (mode === 'alarm') { on = (Math.floor(t * 9) + k) % 2 === 0; col = C_RED; }
+    else if (mode === 'win') { on = Math.floor(t * 6) % 2 === 0; col = k % 3 === 0 ? C_MINT : k % 3 === 1 ? C_GOLD : C_SKY; }
+    else if (mode === 'gold') { on = true; }
+    else if (mode === 'spin') { on = (k + Math.floor(t * 22)) % 3 === 0; }
+    else if (mode === 'sad') { on = k % 6 === 0; col = C_SKY; }
+    else { on = (k + Math.floor(t * 5)) % 4 === 0; }
+    m.emissive.copy(col); m.emissiveIntensity = on ? 2.6 : 0.18;
+  });
+}
+
+/* ---------- Confetti ---------- */
+const CONF_N = 600;
+const confMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.1, 0.17), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), CONF_N);
+confMesh.frustumCulled = false; scene.add(confMesh);
+const confParts = []; const dummy = new THREE.Object3D();
+{
+  const cols = ['#ff4f6d', '#ffc23d', '#2fd39a', '#3fb8ef', '#c084fc', '#fffaf0', '#f472b6'].map((c) => new THREE.Color(c));
+  for (let k = 0; k < CONF_N; k++) {
+    confParts.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), life: 0 });
+    confMesh.setColorAt(k, cols[k % cols.length]);
+    dummy.scale.setScalar(0); dummy.updateMatrix(); confMesh.setMatrixAt(k, dummy.matrix);
+  }
+  confMesh.instanceColor.needsUpdate = true;
+}
+let confCursor = 0;
+function confetti(count = 160, origin = new THREE.Vector3(0, 1.5, 2)) {
+  if (reducedMotion) count = Math.min(count, 40);
+  for (let c = 0; c < count; c++) {
+    const q = confParts[confCursor]; confCursor = (confCursor + 1) % CONF_N;
+    q.p.copy(origin).add(new THREE.Vector3(rand(-0.5, 0.5), rand(-0.5, 0.5), rand(-0.3, 0.3)));
+    const a = rand(0, TAU), sp = rand(3, 9);
+    q.v.set(Math.cos(a) * sp * 0.8, rand(4, 11), Math.sin(a) * sp * 0.4 + 1.5);
+    q.r.set(rand(0, TAU), rand(0, TAU), rand(0, TAU)); q.w.set(rand(-9, 9), rand(-9, 9), rand(-9, 9));
+    q.life = rand(2.6, 4.2);
+  }
+}
+function updateConfetti(dt) {
+  for (let k = 0; k < CONF_N; k++) {
+    const q = confParts[k];
+    if (q.life <= 0) continue;
+    q.life -= dt;
+    q.v.y -= 9 * dt; q.v.multiplyScalar(1 - 1.4 * dt);
+    q.p.addScaledVector(q.v, dt); q.r.addScaledVector(q.w, dt);
+    dummy.position.copy(q.p); dummy.rotation.set(q.r.x, q.r.y, q.r.z);
+    dummy.scale.setScalar(q.life > 0 ? Math.min(1, q.life * 2) : 0);
+    dummy.updateMatrix(); confMesh.setMatrixAt(k, dummy.matrix);
+  }
+  confMesh.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- UFO (built on demand) ---------- */
+let ufoObj = null;
+function ufo() {
+  if (ufoObj) return ufoObj;
+  const g = new THREE.Group();
+  const saucer = new THREE.Mesh(new THREE.SphereGeometry(1.9, 48, 24), new THREE.MeshStandardMaterial({ color: 0xa8b2c4, metalness: 0.9, roughness: 0.22 }));
+  saucer.scale.y = 0.26; g.add(saucer);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 32, 16, 0, TAU, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7cf2d0, transparent: true, opacity: 0.7, roughness: 0.1, emissive: 0x1fae8a, emissiveIntensity: 0.7 }));
+  dome.position.y = 0.3; g.add(dome);
+  const lg = new THREE.SphereGeometry(0.09, 10, 8);
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * TAU;
+    const l = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: k % 2 ? 0xff4f6d : 0x2fd39a, emissiveIntensity: 2.5 }));
+    l.position.set(Math.cos(a) * 1.65, -0.08, Math.sin(a) * 1.65); g.add(l);
+  }
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(3.9, 9, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0xb6ffe4, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  beam.position.y = -4.5; g.add(beam);
+  g.userData.beam = beam; g.visible = false; scene.add(g);
+  ufoObj = g; return g;
+}
+
+/* ---------- Camera ---------- */
+const cam = { d: 14, cy: -0.6, zoom: 0, pull: 1, shake: 0, mx: 0, my: 0 };
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  // Fit the wheel (about 8.2 units tall incl. pointer) into the band between the header and the SPIN button.
+  const t = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const top = w < 640 ? 96 : 24, bot = 118;
+  const band = Math.max(160, h - top - bot);
+  const WHEEL_H = 8.3, WHEEL_W = 8.2, WHEEL_CY = 0.1;
+  cam.d = Math.max(WHEEL_H * h / (0.94 * band * t), WHEEL_W / (0.94 * t * camera.aspect));
+  const unitsPerPx = cam.d * t / h;
+  cam.cy = WHEEL_CY + ((top + band / 2) - h / 2) * unitsPerPx;
+}
+new ResizeObserver(resize).observe(stage);
+function shake(amount = 0.3) { if (!reducedMotion) cam.shake = Math.max(cam.shake, amount); }
+const _pos = new THREE.Vector3(), _look = new THREE.Vector3(), _zp = new THREE.Vector3(), _zl = new THREE.Vector3();
+function updateCamera(dt) {
+  const d = cam.d * cam.pull;
+  _pos.set(cam.mx * 0.6, cam.cy - 0.9 + cam.my * 0.35, d);
+  _look.set(0, cam.cy, 0);
+  _zp.set(0, R + 0.1, 6.2); _zl.set(0, R - 0.4, 0);
+  _pos.lerp(_zp, cam.zoom); _look.lerp(_zl, cam.zoom);
+  if (cam.shake > 0.001) {
+    _pos.x += rand(-1, 1) * cam.shake; _pos.y += rand(-1, 1) * cam.shake;
+    cam.shake *= Math.pow(0.02, dt);
+  }
+  camera.position.copy(_pos); camera.lookAt(_look);
+}
+
+/* =========================================================
+   DOM helpers
+   ========================================================= */
+const bubble = $('#bubble'), bubbleText = $('#bubbleText');
+let sayToken = 0, lastSayAt = 0;
+function say(text, ms = 2600) {
+  const tk = ++sayToken; lastSayAt = performance.now();
+  bubbleText.textContent = text; bubble.classList.add('show');
+  setTimeout(() => { if (tk === sayToken) bubble.classList.remove('show'); }, ms + 150);
+  return sleep(ms);
+}
+const banner = $('#banner'), bannerSub = $('#bannerSub');
+async function twistHit(t) {
+  state.currentTwist = t;
+  Sound.scratch(); shake(0.35); setBulbs('alarm', 1700); setMood('sly', 1700);
+  bannerSub.textContent = `${t.emoji} ${t.name}`;
+  banner.classList.remove('show'); void banner.offsetWidth; banner.classList.add('show');
+  await sleep(1150);
+}
+const resultEl = $('#result');
+function showResult(r, { fake = false } = {}) {
+  $('#resEyebrow').textContent = r.eyebrow;
+  $('#resTitle').textContent = r.title;
+  $('#resQuip').textContent = r.quip || '';
+  $('#resFoot').textContent = r.foot || '';
+  $('#resFoot').hidden = !r.foot;
+  $('#resActions').hidden = fake;
+  resultEl.hidden = false;
+  resultEl.classList.remove('show', 'glitch'); void resultEl.offsetWidth; resultEl.classList.add('show');
+  if (!fake) $('#resAgain').focus({ preventScroll: true });
+}
+function hideResult() { resultEl.hidden = true; resultEl.classList.remove('show', 'glitch'); }
+
+const modalEl = $('#modal');
+function modal({ title, html = '', buttons = [], mount = null }) {
+  return new Promise((res) => {
+    $('#modalTitle').textContent = title;
+    $('#modalBody').innerHTML = html;
+    const actions = $('#modalActions'); actions.innerHTML = '';
+    const finish = (v) => { modalEl.hidden = true; res(v); };
+    const els = buttons.map((b) => {
+      const el = document.createElement('button');
+      el.className = 'btn' + (b.primary ? ' btn-primary' : '');
+      el.textContent = b.label; el.disabled = !!b.disabled;
+      el.addEventListener('click', () => finish(b.v));
+      actions.append(el); return el;
+    });
+    modalEl.hidden = false;
+    mount?.($('#modalBody'), els, finish);
+    (els.find((e) => !e.disabled) || els[0])?.focus({ preventScroll: true });
+  });
+}
+function letterbox(on) { stage.classList.toggle('cinema', on); }
+async function trailer(text, ms) {
+  const el = $('#trailer'); el.textContent = text; el.classList.add('show');
+  await sleep(ms - 400); el.classList.remove('show'); await sleep(400);
+}
+function stopButton() {
+  const btn = $('#stopBtn');
+  return new Promise((res) => {
+    let dodges = 2;
+    btn.textContent = 'PLEASE STOP'; btn.style.left = '50%'; btn.style.top = '62%'; btn.hidden = false;
+    const dodge = () => {
+      if (dodges <= 0) return false;
+      dodges--;
+      btn.style.left = rand(22, 78) + '%'; btn.style.top = rand(28, 72) + '%';
+      btn.textContent = pick(['Nope!', 'Too slow!', 'Missed!']);
+      Sound.boing();
+      setTimeout(() => { btn.textContent = 'PLEASE STOP'; }, 650);
+      return true;
+    };
+    btn.onpointerenter = (e) => { if (e.pointerType === 'mouse') dodge(); };
+    btn.onclick = () => { if (dodge()) return; btn.hidden = true; btn.onclick = btn.onpointerenter = null; res(); };
+  });
+}
+
+/* ---------- Cleanup registry: undo temporary twist effects ---------- */
+const cleanups = [];
+const onCleanup = (fn) => cleanups.push(fn);
+function runCleanups() { while (cleanups.length) { try { cleanups.pop()(); } catch (e) { console.error(e); } } }
+
+/* ---------- 3D twist effects ---------- */
+function pointerLeave() {
+  pointerAway = true; Sound.whoosh();
+  return tween(900, (e) => { pointerPivot.position.y = pointerHome.y + e * 7; pointerPivot.position.x = pointerHome.x + e * 2.5; pointerPivot.rotation.z = e * 4; }, ease.inQuad);
+}
+async function pointerReturn() {
+  Sound.whoosh();
+  await tween(800, (e) => { const k = 1 - e; pointerPivot.position.y = pointerHome.y + k * 7; pointerPivot.position.x = pointerHome.x - k * 2.5; pointerPivot.rotation.z = -k * 4; }, ease.outBack);
+  pointerPivot.position.copy(pointerHome); pointerPivot.rotation.z = 0;
+  pointerAway = false; lastBoundary = boundaryIndex();
+}
+async function swapLabels(i, j) {
+  const A = slices[i].label, B = slices[j].label;
+  const pa = A.position.clone(), pb = B.position.clone(); const ra = A.rotation.z, rb = B.rotation.z;
+  Sound.whoosh();
+  await tween(1400, (e) => {
+    A.position.lerpVectors(pa, pb, e); B.position.lerpVectors(pb, pa, e);
+    const lift = Math.sin(e * Math.PI);
+    A.position.z = pa.z + lift * 1.4; B.position.z = pb.z + lift * 0.7;
+    A.rotation.z = ra + angDiff(ra, rb) * e; B.rotation.z = rb + angDiff(rb, ra) * e;
+  }, ease.inOutCubic);
+  A.position.copy(pa); A.rotation.z = ra; B.position.copy(pb); B.rotation.z = rb;
+  [slices[i].name, slices[j].name] = [slices[j].name, slices[i].name];
+  [state.names[i], state.names[j]] = [state.names[j], state.names[i]];
+  setLabel(i, slices[i].name); setLabel(j, slices[j].name);
+  builtKey = state.names.join('\u0001');
+  writeNames();
+}
+async function gravityFail(keep) {
+  const r = wheel.rotation.z; const s = TAU / N();
+  const down = new THREE.Vector3(-Math.sin(r), -Math.cos(r), 0);
+  const order = shuffle(slices.map((_, k) => k).filter((k) => k !== keep));
+  onCleanup(() => slices.forEach((sl) => { sl.mesh.visible = true; sl.mesh.position.set(0, 0, 0); sl.mesh.rotation.set(0, 0, 0); }));
+  const all = [];
+  for (const k of order) {
+    const sl = slices[k]; const c = (k + 0.5) * s;
+    const v0 = new THREE.Vector3(Math.cos(c), Math.sin(c), 0).multiplyScalar(rand(0.8, 2.2)).add(new THREE.Vector3(0, 0, rand(1, 2.5)));
+    const tz = rand(-0.6, 0.6), tx = rand(-0.5, 0.5);
+    Sound.pop();
+    all.push(tween(1700, (_, t) => {
+      const T = t * 1.7;
+      sl.mesh.position.copy(v0).multiplyScalar(T).addScaledVector(down, 0.5 * 13 * T * T);
+      sl.mesh.rotation.z = tz * T; sl.mesh.rotation.x = tx * T;
+    }));
+    await sleep(Math.max(70, 1100 / order.length));
+  }
+  await Promise.all(all);
+  order.forEach((k) => { slices[k].mesh.visible = false; });
+}
+function goldMode() {
+  const saved = slices.map((sl) => ({ c: sl.mat.color.clone(), m: sl.mat.metalness, r: sl.mat.roughness }));
+  slices.forEach((sl, k) => { sl.mat.color.set(k % 2 ? '#ffd35c' : '#f0b429'); sl.mat.metalness = 0.9; sl.mat.roughness = 0.25; setLabel(k, sl.name, '#ffd35c'); });
+  onCleanup(() => slices.forEach((sl, k) => { if (!saved[k]) return; sl.mat.color.copy(saved[k].c); sl.mat.metalness = saved[k].m; sl.mat.roughness = saved[k].r; setLabel(k, sl.name); }));
+}
+
+/* =========================================================
+   The plot twists
+   Each run(i) receives the fair, pre-drawn index and returns a result.
+   ========================================================= */
+const TWISTS = [
+  /* ---------- Mild ---------- */
+  { id: 'psych', name: 'Psych!', emoji: '🙃', tier: 1, async run(i) {
+    const real = (i + 1) % N();
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5, frac: 0.9 });
+    const fake = nm(i);
+    Sound.fanfare(); confetti(70); setBulbs('win', 1600);
+    showResult({ eyebrow: 'The wheel has chosen', title: fake, quip: 'Congratulations! You are the official, final, 100% certain...' }, { fake: true });
+    await sleep(1800);
+    resultEl.classList.add('glitch'); Sound.scratch(); await sleep(480); hideResult();
+    await twistHit(this);
+    await say('...psych.', 1200);
+    await spinToIndex(real, { turns: 0, dur: 2600, easing: ease.inOutCubic, frac: 0.3 });
+    say(pick(['Sorry. I sneezed.', 'It was the wind.', 'That was a test of your emotional stability.']), 2000);
+    return { eyebrow: 'Psych! The real winner is', title: nm(real), quip: `${fake} was a winner for 1.8 seconds. Many people never get that.` };
+  } },
+  { id: 'tired', name: 'Out of Breath', emoji: '😮‍💨', tier: 1, async run(i) {
+    const s = TAU / N(); const target = targetFor(i, -1, 4);
+    say(pick(SPIN_LINES));
+    await rotTo(target + s * rand(1.4, 2.4), 4300, ease.outQuart);
+    await twistHit(this);
+    setMood('sleepy', 7000);
+    await say('*wheeze* ...hold on... cardio is not my thing.', 2300);
+    await say("I skipped leg day. I don't even HAVE legs.", 2100);
+    say('Okay. One... more... push...', 2600);
+    await rotTo(target, 3300, ease.inOutCubic);
+    return { eyebrow: 'Winner, by a wheeze', title: nm(i), quip: 'The wheel needs a nap. {n} needs to act surprised.' };
+  } },
+  { id: 'phone', name: 'Hold Please', emoji: '📞', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 2.4, 1500, ease.inQuad);
+    shake(0.3); Sound.ring();
+    await twistHit(this);
+    setMood('shock', 900);
+    await say('Sorry, I have to take this.', 1700);
+    await say('Hello? ...Yes. ...No, I\'m at work. ...Spinning.', 2400);
+    await say('...Love you too, Mom. Bye.', 1700);
+    say('Where were we? Oh, right.', 1600);
+    await spinToIndex(i, { turns: 3, dur: 3900 });
+    return { eyebrow: 'After a brief personal call', title: nm(i), quip: "The wheel's mom says hi, {n}. She thinks you're doing great." };
+  } },
+  { id: 'speedrun', name: 'Speedrun Any%', emoji: '⏱️', tier: 1, async run(i) {
+    await spinToIndex(i, { turns: 0, dur: 230, easing: ease.outCubic });
+    shake(0.4);
+    await twistHit(this);
+    await say('0.23 seconds. New world record. The previous holder was a much slower wheel.', 2600);
+    return { eyebrow: 'World record pick', title: nm(i), quip: '{n} was chosen before anyone could get nervous. Efficient. Cold. Beautiful.' };
+  } },
+  { id: 'declined', name: 'Respectfully, No', emoji: '🙅', tier: 1, async run(i) {
+    const j = (i + 1) % N();
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5, frac: 0.82 });
+    const first = nm(i);
+    Sound.fanfare();
+    showResult({ eyebrow: 'The wheel has chosen', title: first, quip: 'Awaiting acceptance speech...' }, { fake: true });
+    await sleep(1600);
+    await twistHit(this);
+    $('#resQuip').textContent = `${first} has declined. Direct quote: "${pick(DECLINES)}"`;
+    Sound.sad();
+    await sleep(2500); hideResult();
+    await say('Fine. Moving on to the runner-up.', 1500);
+    await spinToIndex(j, { turns: 0, dur: 1900, easing: ease.inOutCubic, frac: 0.4 });
+    return { eyebrow: 'Runner-up, by forfeit', title: nm(j), quip: `${first} said no, so it's {n}. Act like you were the first choice.` };
+  } },
+  { id: 'trailer', name: 'Movie Trailer', emoji: '🎬', tier: 1, async run(i) {
+    await twistHit(this);
+    letterbox(true);
+    const p = spinToIndex(i, { turns: 4, dur: 9500, easing: ease.outQuint });
+    for (const l of ['In a world...', 'where names are many...', 'and wheels are few...', 'one name...', 'will be chosen.']) await trailer(l, 1700);
+    await p;
+    Sound.dun();
+    await trailer(nm(i), 1800);
+    letterbox(false);
+    return { eyebrow: 'Coming this summer', title: nm(i), quip: 'Rated PG for Pretty Good. Critics are calling {n} "a name" and "present."' };
+  } },
+  { id: 'drumroll', name: 'Excessive Drumroll', emoji: '🥁', tier: 1, async run(i) {
+    const stopRoll = Sound.drumroll(16);
+    say('Drumroll, please!', 2000);
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    await say('Drumroll extended due to popular demand.', 2100);
+    await say('The drummer is asking for a raise.', 1900);
+    await say('The drummer has left the building.', 1700);
+    stopRoll(); Sound.cymbal();
+    return { eyebrow: 'After an unreasonable drumroll', title: nm(i), quip: 'The drummer has filed for overtime. {n}, you owe them a sandwich.' };
+  } },
+
+  /* ---------- Spicy ---------- */
+  { id: 'moonwalk', name: 'Moonwalk', emoji: '🕺', tier: 2, async run(i) {
+    say('Here we gooo!');
+    await rotTo(wheel.rotation.z - TAU * 3.3, 2700, ease.outCubic);
+    await twistHit(this);
+    say('Hee-hee! Backwards!', 2000);
+    Sound.whoosh();
+    await spinToIndex(i, { dir: 1, turns: 3, dur: 4300 });
+    return { eyebrow: 'Moonwalked all the way to', title: nm(i), quip: 'The wheel went backwards to pick {n}. Nobody asked it to. It just felt right.' };
+  } },
+  { id: 'bribe', name: 'Bribery Scandal', emoji: '💸', tier: 2, async run() {
+    const b = randInt(N());
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 3, 2600, ease.outCubic);
+    await twistHit(this);
+    Sound.cash();
+    const briber = nm(b);
+    await say(`${briber} just slipped me $${pick(['3', '5', '2.50', '7'])} and ${pick(BRIBE_ITEMS)}.`, 2600);
+    if (rnd() < 0.6) {
+      setMood('sly', 3500);
+      await say('Re-routing destiny...', 1300);
+      await spinToIndex(b, { turns: 1, dur: 2400 });
+      return { eyebrow: 'Totally legitimate winner', title: briber, quip: 'This result was not purchased. The receipt says otherwise.' };
+    }
+    setMood('evil', 3000);
+    await say('Wait... this is Monopoly money.', 1900);
+    await say(`${briber} is disqualified. For life. (Three minutes.)`, 2300);
+    const k = otherIndex(b, N());
+    await spinToIndex(k, { turns: 2, dur: 3100 });
+    return { eyebrow: 'After a bribery scandal', title: nm(k), quip: `${briber} tried to bribe the wheel with fake money. {n} wins by being honest, or by not getting caught.` };
+  } },
+  { id: 'swap', name: 'Identity Theft', emoji: '🥷', tier: 2, async run(i) {
+    const j = otherIndex(i, N());
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const a = nm(i), b = nm(j);
+    await swapLabels(i, j);
+    await say(`${a} and ${b} swapped slices while you blinked.`, 2300);
+    return { eyebrow: 'Identity theft!', title: b, quip: `${b} snuck into ${a}'s slice at the last second. ${a} has filed a complaint with Slice Resources.` };
+  } },
+  { id: 'strike', name: 'Pointer on Strike', emoji: '🪧', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5, dur: 5800 });
+    await sleep(1200);
+    await twistHit(this);
+    pointerLeave();
+    await say('The pointer has unionized.', 2000);
+    await p;
+    say('Demands: dental, fewer spins, and a corner office. (I am round. There are no corners.)', 3200);
+    await sleep(900);
+    const v = await modal({
+      title: 'Labor negotiations',
+      html: '<p>The pointer refuses to point until its demands are met. What do you offer?</p>',
+      buttons: [{ label: 'Offer dental', v: 'dental' }, { label: 'Offer a cookie', v: 'cookie' }, { label: 'Threaten it with a ruler', v: 'ruler', primary: true }],
+    });
+    await pointerReturn();
+    await say({
+      dental: "Deal. The pointer doesn't have teeth, but it respects the gesture.",
+      cookie: 'The pointer accepts the cookie. Pointers are cheap.',
+      ruler: "The pointer is back. It will be passive-aggressive about this for weeks.",
+    }[v], 2600);
+    return { eyebrow: 'Pointed out, eventually', title: nm(i), quip: 'The pointer is back at work, {n}. It wants you to know this was personal.' };
+  } },
+  { id: 'terms', name: 'Terms & Conditions', emoji: '📜', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const v = await modal({
+      title: 'Terms & Conditions',
+      html: `<p style="margin:0 0 10px">Before the winner can be revealed, please accept the Wheel's Terms of Spin.</p><ol class="terms">
+        <li>The Wheel is always right, except when it is wrong, in which case see Clause 1.</li>
+        <li>Winning is its own reward. There is no other reward.</li>
+        <li>The Wheel may change its mind at any time, for any reason, or for no reason at all.</li>
+        <li>Complaints may be submitted in writing to the Wheel, who cannot read.</li>
+        <li>Spinning the Wheel does not constitute a contract, a friendship, or a lifestyle.</li>
+        <li>Results may vary. Results will vary. That is the whole point.</li>
+        <li>The Winner agrees to bring snacks next time.</li>
+        <li>The Wheel accepts no liability for dizziness, smugness, or hurt feelings.</li>
+        <li>The Pointer is a separate legal entity and is not party to this agreement.</li>
+        <li>If you scrolled this far, you are a better person than everyone else in the room.</li></ol>`,
+      buttons: [{ label: 'Accept, but louder', v: 2 }, { label: 'Accept', v: 1, primary: true }],
+    });
+    await say(v === 2 ? 'ACCEPTED LOUDLY. Noted.' : "You didn't read that. Nobody does. Not even me.", 2100);
+    return { eyebrow: 'Legally binding-ish winner', title: nm(i), quip: 'Per Clause 7, {n} has agreed to bring snacks next time.' };
+  } },
+  { id: 'captcha', name: 'Prove You\'re Human', emoji: '🤖', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    let picked = 0;
+    const tiles = shuffle(['🌭', '🦆', '🎡', '🧀', '🐸', '🛞', '🍕', '🦖', '🥔']);
+    await modal({
+      title: 'Security check',
+      html: `<p style="margin:0">Select all squares that contain <strong>a winner</strong>.</p><div class="captcha">${tiles.map((t) => `<button type="button" aria-pressed="false">${t}</button>`).join('')}</div>`,
+      buttons: [{ label: 'Verify', v: 1, primary: true }],
+      mount(body) { body.querySelectorAll('.captcha button').forEach((b) => b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); picked += on ? 1 : -1; Sound.pop(); })); },
+    });
+    await say(picked === 0 ? 'You selected nothing. Bold strategy. Accepted.' : picked === 9 ? 'You selected everything. Very thorough. Very suspicious.' : "Close enough. You're probably human.", 2300);
+    return { eyebrow: 'Selected by a verified human (probably)', title: nm(i), quip: '{n} won. The duck was also strongly considered.' };
+  } },
+  { id: 'ad', name: 'Sponsored Content', emoji: '📺', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    await modal({
+      title: 'A word from our sponsor',
+      html: `<div class="ad"><strong>WheelGrease Premium™</strong><p>For wheels that have seen things. Now with 40% more spin and 0% fewer regrets.</p><p class="fine">Ask your mechanic if WheelGrease is right for you. Side effects include squeaking, glee, and sudden pirouettes. Not for use on shopping carts.</p></div>`,
+      buttons: [{ label: 'Skip ad in 5', v: 1, disabled: true }],
+      mount(_, [btn]) {
+        let n = 5;
+        const iv = setInterval(() => {
+          n--;
+          if (n > 0) btn.textContent = `Skip ad in ${n}`;
+          else { clearInterval(iv); btn.disabled = false; btn.textContent = 'Skip ad ▸'; btn.classList.add('btn-primary'); btn.focus({ preventScroll: true }); }
+        }, 800);
+      },
+    });
+    await say('This ad had feelings, you know.', 1600);
+    return { eyebrow: 'Brought to you by WheelGrease Premium™', title: nm(i), quip: '{n} has been automatically subscribed to three newsletters.' };
+  } },
+  { id: 'eviltwin', name: 'Evil Twin', emoji: '🥸', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    setMood('evil', 4000); Sound.dun();
+    const name = nm(i);
+    setLabel(i, 'Evil ' + name, '#2a1206');
+    slices[i].mat.color.set('#3a1a24');
+    const keepColor = slices[i].color;
+    onCleanup(() => { if (slices[i]) { slices[i].mat.color.set(keepColor); setLabel(i, slices[i].name); } });
+    await say(`Plot twist: that wasn't ${name}. That was their EVIL TWIN.`, 2700);
+    return { eyebrow: 'The evil twin wins', title: `Evil ${name}`, quip: `The real ${name} is tied up in the basement. The evil twin will accept the prize on their behalf.`, foot: `(For practical purposes: ${name}. Probably.)`, winner: name };
+  } },
+  { id: 'var', name: 'Photo Finish', emoji: '📸', tier: 2, async run(i) {
+    const n = N(); const j = (i + 1) % n;
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5, frac: 0.997 });
+    await twistHit(this);
+    await tween(900, (e) => { cam.zoom = e; }, ease.inOutCubic);
+    await say("It's right on the line! Going to video review.", 2100);
+    await say('Checking the replay from 14 angles...', 2000);
+    await say('One of the angles is just a picture of a duck.', 1900);
+    const w = rnd() < 0.5 ? i : j;
+    await spinToIndex(w, { dir: 0, dur: 1400, easing: ease.inOutCubic, frac: w === i ? 0.9 : 0.1 });
+    await tween(800, (e) => { cam.zoom = 1 - e; }, ease.inOutCubic);
+    const loser = w === i ? j : i;
+    return { eyebrow: 'Confirmed by video review', title: nm(w), quip: `It was decided by one pixel. ${nm(loser)} is demanding a recount.` };
+  } },
+  { id: 'timetravel', name: 'Time Traveler', emoji: '⏳', tier: 2, async run(i) {
+    const first = randInt(N());
+    say(pick(SPIN_LINES));
+    await spinToIndex(first, { turns: 4 });
+    await twistHit(this);
+    await say(`${nm(first)}?? No, no, no. That leads to a terrible timeline.`, 2200);
+    stage.classList.add('vhs'); $('#vhsTag').hidden = false; Sound.whoosh();
+    await rotTo(wheel.rotation.z + TAU * 3, 2000, ease.inOutCubic);
+    stage.classList.remove('vhs'); $('#vhsTag').hidden = true;
+    say('Timeline altered. Let\'s try that again.', 2000);
+    await spinToIndex(i, { turns: 3, dur: 3800 });
+    return { eyebrow: 'Winner (timeline B)', title: nm(i), quip: 'Side effect of the time travel: someone in 1998 now owns a slightly different hat.' };
+  } },
+  { id: 'sequel', name: 'The Sequel', emoji: '🎞️', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const first = nm(i);
+    await say(`${first} has won... the right to spin the wheel AGAIN to pick the real winner.`, 2800);
+    const j = randInt(N());
+    say(`${first} spins!`, 1800);
+    await spinToIndex(j, { turns: 4, dur: 4600 });
+    if (j === i) return { eyebrow: 'Sequel winner', title: first, quip: '{n} won the right to spin again, and picked themselves. Iconic.' };
+    return { eyebrow: 'The sequel', title: nm(j), quip: `${first} spun the wheel and picked {n}. Sequels are always worse for somebody.` };
+  } },
+  { id: 'forever', name: "Won't Stop", emoji: '🌀', tier: 2, async run(i) {
+    say('Wheeeee!', 1500);
+    freeSpin = 7;
+    await sleep(2300);
+    await twistHit(this);
+    say("I can't stop! I WON'T stop! Press the button!", 3500);
+    await stopButton();
+    freeSpin = 0;
+    await spinToIndex(i, { turns: 2, dur: 2700, easing: ease.outCubic });
+    say('Okay, okay. Geez.', 1600);
+    return { eyebrow: 'Finally stopped on', title: nm(i), quip: 'The wheel is dizzy and blames {n} for this.' };
+  } },
+  { id: 'pizza', name: 'Pizza Time', emoji: '🍕', tier: 2, async run(i) {
+    await twistHit(this);
+    const n = N(), s = TAU / n;
+    const saved = slices.map((sl) => sl.mat.color.clone()); const rimSaved = rimMat.color.clone();
+    const pep = [];
+    onCleanup(() => {
+      pep.forEach((p) => { p.parent?.remove(p); p.geometry.dispose(); });
+      slices.forEach((sl, k) => { if (saved[k]) { sl.mat.color.copy(saved[k]); setLabel(k, sl.name); } });
+      rimMat.color.copy(rimSaved);
+    });
+    slices.forEach((sl, k) => { sl.mat.color.set(k % 2 ? '#f7cd58' : '#f2b83f'); setLabel(k, sl.name, '#f7cd58'); });
+    rimMat.color.set('#b8742c');
+    await say("Hold on. I'm a pizza now.", 1900);
+    await say('Whoever gets the slice with the most pepperoni wins.', 2000);
+    const max = n <= 8 ? 5 : n <= 14 ? 3 : 2;
+    const pepMat = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.6 });
+    for (let k = 0; k < n; k++) {
+      const count = k === i ? max : randInt(max);
+      for (let c = 0; c < count; c++) {
+        const a = (k + rand(0.25, 0.75)) * s, r = rand(1.15, 2.6);
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 20), pepMat);
+        p.rotation.x = Math.PI / 2;
+        p.position.set(Math.cos(a) * r, Math.sin(a) * r, 4);
+        slices[k].mesh.add(p); pep.push(p);
+        const z0 = 4, z1 = DEPTH + 0.07;
+        tween(380, (e) => { p.position.z = z0 + (z1 - z0) * e; }, ease.outCubic).then(() => Sound.pop());
+        await sleep(55);
+      }
+    }
+    await sleep(500);
+    say('Tossing the dough!', 2000);
+    await spinToIndex(i, { turns: 4, dur: 4600 });
+    return { eyebrow: 'Most pepperoni', title: nm(i), quip: `{n} had ${max} pepperoni. Everyone else gets crust.` };
+  } },
+
+  /* ---------- Unhinged ---------- */
+  { id: 'selfnom', name: 'Self-Nomination', emoji: '🏆', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    setMood('happy', 5000);
+    await say('And the winner is...', 1300);
+    await say('ME. The wheel. I win.', 1700);
+    return { eyebrow: 'Self-nominated', title: 'The Wheel', quip: '"I\'d like to thank my axle, my bearings, and absolutely none of you."', foot: `(If you need an actual human, the pointer was on ${nm(i)}.)`, winner: nm(i) };
+  } },
+  { id: 'ufo', name: 'Abducted', emoji: '👽', tier: 3, async run(i) {
+    const target = targetFor(i, -1, 9);
+    const spinning = rotTo(target, 8200, ease.outCubic);
+    say(pick(SPIN_LINES));
+    await sleep(900);
+    await twistHit(this);
+    const u = ufo(); const beam = u.userData.beam;
+    u.visible = true; u.position.set(0, 16, 1.6);
+    Sound.ufo();
+    const pullOut = tween(900, (e) => { cam.pull = 1 + 0.85 * e; }, ease.inOutCubic);
+    await tween(1300, (e) => { u.position.y = 16 - (16 - 6.4) * e; }, ease.outCubic);
+    await pullOut;
+    await tween(400, (e) => { beam.material.opacity = 0.3 * e; });
+    say('Uh oh.', 1300);
+    await tween(1600, (e) => { wheelRoot.position.y = 5.6 * e; wheelRoot.scale.setScalar(1 - 0.86 * e); }, ease.inOutCubic);
+    await tween(300, (e) => { beam.material.opacity = 0.3 * (1 - e); });
+    Sound.whoosh();
+    await tween(700, (e) => { const x = 26 * e * e; u.position.x = x; wheelRoot.position.x = x; u.position.y = 6.4 + 2 * e; }, ease.linear);
+    await say('The wheel has been abducted.', 2000);
+    await say('Please hold while the aliens review the candidates.', 2400);
+    await spinning;
+    wheel.rotation.z = target; lastBoundary = boundaryIndex();
+    u.position.set(-26, 8.4, 1.6); wheelRoot.position.set(-26, 5.6, 0);
+    Sound.ufo();
+    await tween(1000, (e) => { const x = -26 * (1 - e); u.position.x = x; wheelRoot.position.x = x; u.position.y = 8.4 - 2 * e; }, ease.outCubic);
+    await tween(300, (e) => { beam.material.opacity = 0.3 * e; });
+    await tween(1400, (e) => { wheelRoot.position.y = 5.6 * (1 - e); wheelRoot.scale.setScalar(0.14 + 0.86 * e); }, ease.inOutCubic);
+    wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1);
+    await tween(300, (e) => { beam.material.opacity = 0.3 * (1 - e); });
+    tween(900, (e) => { cam.pull = 1.85 - 0.85 * e; }, ease.inOutCubic);
+    await tween(900, (e) => { u.position.y = 6.4 + 12 * e; }, ease.inQuad);
+    u.visible = false;
+    return { eyebrow: 'Chosen by aliens', title: nm(i), quip: '{n} has been selected for "research." Their luggage will be returned eventually.' };
+  } },
+  { id: 'gravity', name: 'Gravity Failure', emoji: '🪂', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    setMood('shock', 3000);
+    await say('Uh. Was gravity always on?', 1300);
+    await gravityFail(i);
+    await say('Last slice standing!', 1500);
+    return { eyebrow: 'Last slice standing', title: nm(i), quip: 'Everyone else fell off the wheel. {n} wins by structural integrity.' };
+  } },
+  { id: 'oprah', name: 'Everybody Wins', emoji: '🎁', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    setMood('happy', 5000);
+    say('You get a win! And YOU get a win! EVERYBODY GETS A WIN!', 3000);
+    for (let k = 0; k < 4; k++) { confetti(160, new THREE.Vector3(rand(-3, 3), rand(-1, 2), 2)); Sound.pop(); await sleep(350); }
+    await sleep(1200);
+    const list = slices.map((s) => s.name);
+    const shown = list.length > 5 ? `${list.slice(0, 4).join(', ')} and ${list.length - 4} others` : list.join(', ');
+    return { eyebrow: 'Everybody wins', title: 'Everyone!', quip: `${shown}: all winners. Participation trophies are in the mail.`, foot: `(The pointer quietly landed on ${nm(i)}.)`, winner: nm(i) };
+  } },
+  { id: 'crisis', name: 'Existential Crisis', emoji: '🫠', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 2.2, 2600, ease.outCubic);
+    await twistHit(this);
+    setMood('sad', 9000); setBulbs('sad', 8000);
+    await say('Wait. Why do I spin?', 1800);
+    await say('What IS winning, really?', 1800);
+    await say('Are we not all just... going in circles?', 2300);
+    Sound.sad();
+    await spinToIndex(i, { turns: 0, dur: 3200, easing: ease.inOutCubic });
+    return { eyebrow: 'Existential crisis', title: 'Nobody', quip: 'The wheel has gone to therapy. Winning is a social construct.', foot: `(Before the breakdown, it was pointing at ${nm(i)}.)`, winner: nm(i), sad: true };
+  } },
+  { id: 'uno', name: 'Reverse Card', emoji: '🔄', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    await say('UNO REVERSE!', 1500);
+    return { eyebrow: 'Reverse card played', title: `Everyone except ${nm(i)}`, quip: "The wheel picked {n} as the only person who DIDN'T win. It builds character.", winner: nm(i), sad: true };
+  } },
+];
+const GOLDEN = { id: 'golden', name: 'Golden Spin', emoji: '✨', tier: 1, async run(i) {
+  await twistHit(this);
+  goldMode(); setBulbs('gold', 9000);
+  await say('A GOLDEN SPIN! These are rare. Like, 1-in-70 rare.', 2200);
+  await spinToIndex(i, { turns: 7, dur: 6500 });
+  confetti(300);
+  return { eyebrow: 'Golden spin winner', title: nm(i), quip: 'The prize is exactly the same as usual, but shinier. Screenshot this.' };
+} };
+const ALL_TWISTS = [...TWISTS, GOLDEN];
+
+function chooseTwist() {
+  const c = state.chaos;
+  if (c === 0) return null;
+  if (rnd() < 0.014) return GOLDEN;
+  if (rnd() >= CHAOS[c].odds) return null;
+  const eligible = TWISTS.filter((t) => t.tier <= c).map((t) => t.id);
+  state.bag = state.bag.filter((id) => eligible.includes(id));
+  if (!state.bag.length) {
+    state.bag = shuffle(eligible.slice());
+    if (state.bag.length > 1 && state.bag[state.bag.length - 1] === state.lastTwist) state.bag.unshift(state.bag.pop());
+  }
+  return TWISTS.find((t) => t.id === state.bag.pop());
+}
+
+/* =========================================================
+   Spin flow
+   ========================================================= */
+let freeSpin = 0, pointerAway = false, lastBoundary = 0, pointerKick = 0;
+const spinBtn = $('#spinBtn');
+
+async function normalSpin(i) {
+  say(pick(SPIN_LINES));
+  await spinToIndex(i, { turns: 4 + randInt(3) });
+  return { eyebrow: 'The wheel has chosen', title: nm(i), quip: pick(WIN_QUIPS) };
+}
+
+async function spin(forced = null) {
+  if (state.busy) return;
+  Sound.init();
+  hideResult();
+  runCleanups();
+  applyPendingRemoval();
+  readNames();
+  ensureWheel();
+  if (placeholder || N() < 2) {
+    setMood('sad', 2000);
+    say(state.names.length === 1 ? `Only ${state.names[0]}? I'm a wheel, not a mirror. Add at least one more name.` : 'I need at least two names. Add some in the list.', 3200);
+    $('#names').focus();
+    return;
+  }
+  state.busy = true; spinBtn.disabled = true; spinBtn.textContent = '...';
+  state.spins++;
+  const i = randInt(N());
+  const twist = forced ? ALL_TWISTS.find((t) => t.id === forced) : chooseTwist();
+  let result;
+  try {
+    result = twist ? await twist.run(i) : await normalSpin(i);
+  } catch (err) {
+    console.error(err);
+    freeSpin = 0; pointerPivot.position.copy(pointerHome); pointerPivot.rotation.z = 0; pointerAway = false;
+    wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1); cam.zoom = 0; cam.pull = 1; letterbox(false);
+    result = { eyebrow: 'Something broke', title: nm(currentIndex()), quip: 'The twist crashed, so the wheel just pointed at somebody.' };
+  }
+  if (twist) {
+    state.twists++; state.seen.add(twist.id); state.lastTwist = twist.id;
+    state.trust = Math.max(-99, state.trust - (6 + randInt(9)));
+  } else {
+    state.trust = Math.min(100, state.trust + 3);
+  }
+  const winnerName = result.winner ?? result.title;
+  result.quip = fill(result.quip || '', { n: winnerName });
+  if (state.removeWinner && state.names.includes(winnerName)) {
+    state.pendingRemoval = winnerName;
+    result.foot = [result.foot, `${winnerName} will be removed from the wheel.`].filter(Boolean).join(' ');
+  }
+  if (result.sad) { Sound.sad(); setMood('sad', 3000); setBulbs('sad', 3000); }
+  else { Sound.fanfare(); confetti(220); setMood('happy', 3500); setBulbs('win', 3500); }
+  state.lastResult = { ...result, pointed: nm(currentIndex()) };
+  showResult(result);
+  addHistory(result, twist);
+  updateStats();
+  state.busy = false; spinBtn.disabled = false; spinBtn.textContent = 'SPIN';
+}
+
+function applyPendingRemoval() {
+  if (!state.pendingRemoval) return;
+  const k = state.names.indexOf(state.pendingRemoval);
+  state.pendingRemoval = null;
+  if (k >= 0) { state.names.splice(k, 1); writeNames(); }
+}
+
+/* =========================================================
+   Panel: names, chaos, toggles, history
+   ========================================================= */
+const namesEl = $('#names');
+function parseNames(text) { return text.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 60); }
+function readNames() { state.names = parseNames(namesEl.value); }
+function writeNames() { namesEl.value = state.names.join('\n'); updateNameCount(); store.set('names', state.names); }
+function updateNameCount() {
+  const n = parseNames(namesEl.value).length;
+  $('#nameCount').textContent = `${n} ${n === 1 ? 'name' : 'names'}`;
+}
+let nameTimer = 0;
+namesEl.addEventListener('input', () => {
+  updateNameCount();
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(() => {
+    if (state.busy) return;
+    state.pendingRemoval = null;
+    runCleanups(); readNames(); store.set('names', state.names); ensureWheel();
+  }, 250);
+});
+function setNames(list) {
+  if (state.busy) return;
+  runCleanups(); state.pendingRemoval = null;
+  state.names = list.slice(0, 60); writeNames(); ensureWheel();
+}
+$('#shuffleBtn').addEventListener('click', () => { setNames(shuffle(parseNames(namesEl.value))); say('Shuffled. Not that it matters. Or does it?', 2200); });
+$('#sillyBtn').addEventListener('click', () => { setNames(SILLY_NAMES); say('Ah, the usual suspects.', 2000); });
+$('#clearBtn').addEventListener('click', () => { setNames([]); say('An empty wheel. Very zen. Very useless.', 2400); });
+
+const chaosEl = $('#chaos');
+function setChaos(v, announce = false) {
+  state.chaos = v; chaosEl.value = v; store.set('chaos', v);
+  document.querySelectorAll('.chaos-stop').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === v)));
+  $('#chaosDesc').textContent = CHAOS[v].desc;
+  $('#twistOdds').textContent = v === 0 ? 'no twists' : `${Math.round(CHAOS[v].odds * 100)}% twist odds`;
+  $('#hudChaos').textContent = `Chaos: ${CHAOS[v].name}`;
+  const total = TWISTS.filter((t) => t.tier <= Math.max(v, 1)).length;
+  $('#stSeen').textContent = `${state.seen.size} of ${TWISTS.length} seen`;
+  if (announce) say(['Fine. I will behave. Ugh.', 'A little spice. Just a pinch.', 'Ooh, spicy. I like you.', 'UNHINGED? Oh, you have no idea what you just did.'][v], 2400);
+  return total;
+}
+chaosEl.addEventListener('input', () => setChaos(+chaosEl.value, true));
+document.querySelectorAll('.chaos-stop').forEach((b) => b.addEventListener('click', () => setChaos(+b.dataset.v, true)));
+
+const removeEl = $('#removeWinner'), soundEl = $('#soundOn');
+removeEl.checked = state.removeWinner; soundEl.checked = state.sound;
+removeEl.addEventListener('change', () => { state.removeWinner = removeEl.checked; store.set('removeWinner', state.removeWinner); });
+soundEl.addEventListener('change', () => { state.sound = soundEl.checked; store.set('sound', state.sound); if (state.sound) { Sound.init(); Sound.ding(); } });
+
+function trustLabel(t) {
+  if (t >= 85) return 'Trustworthy-ish';
+  if (t >= 60) return 'Suspicious';
+  if (t >= 35) return 'Under investigation';
+  if (t >= 10) return 'Known criminal';
+  if (t >= 0) return 'Wanted in 3 states';
+  return 'Negative trust. Impressive.';
+}
+function updateStats() {
+  $('#stSpins').textContent = state.spins;
+  $('#stTwists').textContent = state.twists;
+  $('#stSeen').textContent = `${state.seen.size} of ${TWISTS.length} seen`;
+  $('#stTrust').textContent = `${state.trust}%`;
+  $('#stTrustLabel').textContent = trustLabel(state.trust);
+  $('#hudTrust').textContent = `${state.trust}%`;
+}
+function addHistory(result, twist) {
+  state.history.unshift({ n: state.spins, title: result.title, via: twist ? `${twist.emoji} ${twist.name}` : 'Fair and square', twisted: !!twist });
+  state.history = state.history.slice(0, 40);
+  renderHistory();
+}
+function renderHistory() {
+  const ol = $('#history'); ol.innerHTML = '';
+  for (const h of state.history) {
+    const li = document.createElement('li'); if (h.twisted) li.className = 'twisted';
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = `#${h.n}`;
+    const w = document.createElement('span'); w.className = 'w'; w.textContent = h.title;
+    const v = document.createElement('span'); v.className = 'via'; v.textContent = h.via;
+    li.append(n, w, v); ol.append(li);
+  }
+  $('#historyEmpty').hidden = state.history.length > 0;
+}
+$('#clearHistory').addEventListener('click', () => { state.history = []; renderHistory(); say('History erased. As far as anyone knows, I have never been rigged.', 2600); });
+
+$('#resAgain').addEventListener('click', () => spin());
+$('#resClose').addEventListener('click', () => { hideResult(); runCleanups(); applyPendingRemoval(); readNames(); ensureWheel(); spinBtn.focus({ preventScroll: true }); });
+spinBtn.addEventListener('click', () => spin());
+document.addEventListener('keydown', (e) => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  if (['textarea', 'input', 'button', 'select'].includes(tag)) return;
+  if (!modalEl.hidden) return;
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); spin(); }
+  if (e.code === 'Escape' && !resultEl.hidden && !state.busy) $('#resClose').click();
+});
+
+/* ---------- Click the wheel / poke the face ---------- */
+const raycaster = new THREE.Raycaster(); const ndc = new THREE.Vector2();
+let downAt = null;
+canvas.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) return;
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects([face, hub, ...slices.map((s) => s.mesh)], false);
+  if (!hits.length) return;
+  if (hits[0].object === face || hits[0].object === hub) {
+    Sound.init(); Sound.boing(); setMood('shock', 700); shake(0.12);
+    say(pick(POKE_LINES), 1800);
+  } else if (!state.busy) spin();
+});
+window.addEventListener('pointermove', (e) => {
+  const r = stage.getBoundingClientRect();
+  const x = ((e.clientX - r.left) / r.width) * 2 - 1, y = ((e.clientY - r.top) / r.height) * 2 - 1;
+  faceState.ex = Math.max(-1, Math.min(1, x * 1.4)); faceState.ey = Math.max(-1, Math.min(1, y * 1.4));
+  cam.mx = Math.max(-1, Math.min(1, x)); cam.my = Math.max(-1, Math.min(1, -y));
+});
+
+/* =========================================================
+   Main loop
+   ========================================================= */
+let lastT = performance.now(), lastRot = 0, nextBlink = performance.now() + 3000, blinkUntil = 0, nextIdleLine = performance.now() + 9000;
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  for (const tw of tweens) {
+    const raw = Math.min(1, (now - tw.start) / tw.dur);
+    tw.update(tw.easing(raw), raw);
+    if (raw >= 1) { tweens.delete(tw); tw.res(); }
+  }
+  if (freeSpin) { wheel.rotation.z -= freeSpin * dt; freeSpin = Math.min(freeSpin + 9 * dt, 46); }
+
+  // Ticks as pegs pass the pointer
+  if (N()) {
+    const b = boundaryIndex();
+    if (b !== lastBoundary) {
+      if (!pointerAway) { Sound.tick(); pointerKick = Math.sign(b - lastBoundary) * 0.32; }
+      lastBoundary = b;
+    }
+  }
+  if (!pointerAway) { pointerPivot.rotation.z = pointerKick; pointerKick *= Math.pow(0.0005, dt); }
+
+  // Face mood
+  const speed = Math.abs(wheel.rotation.z - lastRot) / Math.max(dt, 1e-3); lastRot = wheel.rotation.z;
+  let mood = speed > 6 ? 'dizzy' : 'idle';
+  if (now < faceState.lockUntil) mood = faceState.lockMood;
+  if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + rand(2500, 5500); }
+  const blink = now < blinkUntil;
+  const key = `${mood}|${faceState.ex.toFixed(2)}|${faceState.ey.toFixed(2)}|${blink}|${mood === 'dizzy' ? Math.floor(now / 60) : ''}`;
+  if (key !== faceState.key) { faceState.key = key; drawFace(mood, faceState.ex, faceState.ey, blink); }
+
+  // Idle chatter
+  if (!state.busy && resultEl.hidden && modalEl.hidden && now > nextIdleLine && now - lastSayAt > 8000) {
+    say(pick(IDLE_LINES), 3200); nextIdleLine = now + rand(16000, 26000);
+  }
+
+  // Gentle idle sway so the wheel feels alive
+  if (!state.busy && !tweens.size && !freeSpin) wheelRoot.rotation.z = Math.sin(now / 1400) * 0.012; else wheelRoot.rotation.z *= 0.9;
+
+  updateBulbs(now / 1000, speed > 1.5);
+  updateConfetti(dt);
+  const dust = scene.getObjectByName('dust'); if (dust) dust.rotation.y = now / 40000;
+  updateCamera(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+/* =========================================================
+   Boot
+   ========================================================= */
+async function boot() {
+  namesEl.value = state.names.join('\n');
+  updateNameCount();
+  setChaos(Math.max(0, Math.min(3, +state.chaos || 0)));
+  updateStats(); renderHistory();
+  try { await Promise.race([document.fonts.load('64px "Lilita One"'), sleep(1800)]); } catch { /* fallback font is fine */ }
+  resize();
+  ensureWheel();
+  wheel.rotation.z = targetFor(0, 0, 0, 0.5); lastBoundary = boundaryIndex();
+  requestAnimationFrame(frame);
+  setTimeout(() => say('Hi! I\'m the wheel. Press SPIN, and expect the unexpected.', 3600), 600);
+}
+boot();
+
+// Handy for testing a specific twist from the console: __twistedWheel.spin('ufo')
+window.__twistedWheel = { spin, state, twists: ALL_TWISTS.map((t) => t.id), currentIndex: () => currentIndex() };
+</script>
+</body>
+</html>
