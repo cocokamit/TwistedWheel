@@ -1,6 +1,8 @@
 # Twisted Wheel
 
-A 3D name-picker wheel that refuses to behave. Paste in some names, hit **SPIN**, and brace for plot twists: bribery scandals, a pointer that goes on strike, an evil twin, a UFO abduction, and a wheel with an existential crisis.
+A prank name picker. On screen it calls itself **Lucky Spin** and looks like an ordinary wheel: paste in names, press **SPIN**, get a winner.
+
+It never just picks a winner.
 
 ## Run it
 
@@ -12,41 +14,41 @@ npx serve .        # or: python3 -m http.server
 
 Three.js (r160) loads from jsDelivr and the fonts load from Google Fonts. Sound effects are synthesized with the Web Audio API, so there are no asset files.
 
-## How it works
+To host it on GitHub Pages: **Settings → Pages → Deploy from a branch**, pick the branch and `/ (root)`.
 
-- Every spin starts with a fair, crypto-random draw (`crypto.getRandomValues`).
-- Depending on the **chaos level**, the wheel may then hijack the spin with a plot twist:
+## Spoilers
 
-| Chaos     | Twist odds | What can happen |
-|-----------|-----------:|-----------------|
-| Honest    | 0%  | Nothing. Use this when the decision actually matters. |
-| Mild      | 35% | Gentle drama. The winner is always a real person. |
-| Spicy     | 60% | Bribes, hidden names, quizzes, hot potato, karaoke, courtroom objections, pizza. |
-| Unhinged  | 90% | Aliens, gravity failures, strangers named Kevin, the wheel wins, nobody wins. |
+Don't open this if you're about to be the victim.
 
-A 1-in-70 **Golden Spin** can show up at any chaos level above Honest.
+<details>
+<summary>What actually happens</summary>
 
-Twists are drawn from a shuffled bag, so you see all of them before any repeats.
+- Every spin starts with a fair, crypto-random draw (`crypto.getRandomValues`). Then the wheel turns it into a gag. Every spin, no exceptions.
+- The wheel's hub looks plain until the first gag. Then it opens its eyes, starts talking, and never stops.
+- Gags come from a shuffled bag, so you see all of them before any repeats.
+- After a gag finishes, there's a 28% chance the result card isn't final either: the wheel creeps onto the next name, bounces back, or the arrow wanders off.
+- A 1-in-70 **Golden Spin** can show up at any time.
 
-### The twists
+### The gags (60, plus Golden Spin)
 
-51 in total, plus the rare Golden Spin. There are also about 300 joke lines: wheel commentary, winner quips, idle chatter, quiz questions, horoscopes, fortunes and more.
+**The arrow misbehaves:** Changed Its Mind (eeny-meeny around the rim), Role Reversal (the wheel refuses, the arrow spins instead), It Points at You, Two Arrows (they fight; the loser falls off), Pointer on Strike
 
-**Mild:** Psych!, Out of Breath, Hold Please, Speedrun Any%, Respectfully No, Movie Trailer, Excessive Drumroll, Pop Quiz, 50 Questions, Letter by Letter, Autocorrect, The Wheel Is Typing..., Software Update, Horoscope, Fortune Cookie, Coin Toss
+**The wheel breaks:** Off the Axle (rolls off-screen and back), Kaboom (explodes and reassembles in a new order), Cracked (splits in half, the arrow falls in), Flat Tire (you have to pump it back up), Wrong Axis, Upside Down, Gravity Failure, Not Responding, Too Close
 
-**Spicy:** Moonwalk, Bribery Scandal, Identity Theft, Pointer on Strike, Terms & Conditions, Prove You're Human, Sponsored Content, Evil Twin, Photo Finish, Time Traveler, The Sequel, Won't Stop, Pizza Time, On Hold, Name Tax, Shell Game, Envelope-ception, Spelling Bee, Rock Paper Scissors, Hot Potato, Power Outage, 50/50 Lifeline, Slow Motion, Karaoke Night, Objection!, Ask the Audience, Breaking News
+**Fake-outs:** Psych!, Still Moving, Bounce Back, Respectfully No, Autocorrect, Who's Kevin?, Moonwalk, Photo Finish, Time Traveler, Identity Theft, Evil Twin, Name Tax, Mirror Universe, Reverse Card, Self-Nomination, Everybody Wins, Existential Crisis
 
-**Unhinged:** Self-Nomination, Abducted, Gravity Failure, Everybody Wins, Existential Crisis, Reverse Card, Who's Kevin?, Mirror Universe
+**Hidden names:** Letter by Letter, Envelope-ception, Shell Game, Fortune Cookie, On Hold, Software Update, The Wheel Is Typing...
 
-Some twists hide the names on the wheel (Letter by Letter, Envelope-ception, Shell Game, On Hold, Software Update, The Wheel Is Typing..., Fortune Cookie) so you can't read the winner off the pointer before the reveal. Some ask you something first: an easy pop quiz, 50 questions (it gives up after 4), a spelling test, or Rock Paper Scissors against the wheel. Your answers change the jokes, not the winner. The one exception is **Objection!**: if you rule "Sustained", the objector takes the win.
+**Questions and games:** Pop Quiz, 50 Questions (it gives up after 4), Spelling Bee, Rock Paper Scissors, Prove You're Human, Ask the Audience, Objection!, Hot Potato, Coin Toss, 50/50 Lifeline
 
-When a twist ends with an absurd result ("The Wheel", "Nobody", "Everyone!", "Kevin", a mirrored name), the card still tells you which name the pointer actually landed on.
+**Everything else:** Out of Breath, Hold Please, Speedrun Any%, Movie Trailer, Excessive Drumroll, Karaoke Night, Slow Motion, Won't Stop, Bribery Scandal, Pizza Time, Power Outage, Abducted
 
-### Other things to try
+Your answers to questions change the jokes, not the winner. The exception is **Objection!**: rule "Sustained" and the objector takes the win.
 
-- Click the wheel's face. It does not like that.
-- Leave it idle and it starts talking.
-- Turn on **Remove the winner after each pick** to work through a list.
-- Want a specific twist? Open the console and run `__twistedWheel.spin('ufo')`. `__twistedWheel.twists` lists the ids.
+When a gag ends with an absurd result ("The Wheel", "Nobody", "Kevin", a mirrored name), the card still says which name the arrow actually landed on.
 
-Names, chaos level and toggles are saved in `localStorage`.
+### For testing
+
+Open the console and run `__twistedWheel.spin('flat')` to force a gag. `__twistedWheel.twists` lists the ids. Add `+creep`, `+slide` or `+bounce` to force a second surprise after the result, for example `__twistedWheel.spin('psych+slide')`.
+
+</details>

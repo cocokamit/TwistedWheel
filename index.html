@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Twisted Wheel</title>
+<title>Lucky Spin</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="A 3D name picker wheel with plot twists, bribes, aliens and a lot of bad jokes.">
+<meta name="description" content="A simple wheel to pick a random name.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@500;700&family=Lilita+One&display=swap">
@@ -420,6 +420,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .chaos-stop:f
   text-shadow: 2px 0 var(--coral), -2px 0 var(--sky);
 }
 .stage.vhs canvas { filter: sepia(.75) hue-rotate(-30deg) saturate(1.7) contrast(1.15) blur(.4px); }
+.stage.frozen { cursor: progress; }
+.stage.frozen canvas { filter: grayscale(1) brightness(1.35) contrast(.75); }
+.stage.frozen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: rgba(255, 255, 255, .14);
+}
+#pumpBtn { margin-top: 4px; font-size: 18px; padding: 10px 22px; }
 .stage.vhs::after {
   content: "";
   position: absolute;
@@ -673,23 +684,17 @@ textarea {
 <body>
 <div class="app">
   <main class="stage" id="stage" aria-label="Wheel stage">
-    <canvas id="gl" aria-label="The wheel. Click it to spin, or poke its face."></canvas>
+    <canvas id="gl" aria-label="Name wheel. Click it to spin."></canvas>
 
     <header class="brand">
-      <h1>Twisted<span>Wheel</span></h1>
-      <p>A totally fair* name picker <small>*fairness sold separately</small></p>
+      <h1>Lucky<span>Spin</span></h1>
+      <p>Add names. Spin. Get a winner.</p>
     </header>
-
-    <div class="hud">
-      <div class="pill">Wheel trust <b id="hudTrust">100%</b></div>
-      <div class="pill" id="hudChaos">Chaos: Spicy</div>
-    </div>
 
     <div class="bubble" id="bubble" role="status" aria-live="polite"><span class="who">The wheel says</span><span id="bubbleText"></span></div>
 
     <div class="banner" id="banner" aria-hidden="true">
-      <div class="big">PLOT TWIST!</div>
-      <div class="sub" id="bannerSub">Moonwalk</div>
+      <div class="big" id="bannerBig">WAIT.</div>
     </div>
 
     <div class="lb top"></div>
@@ -735,21 +740,9 @@ textarea {
       <textarea id="names" spellcheck="false"></textarea>
       <div class="row">
         <button class="btn btn-sm" id="shuffleBtn">Shuffle</button>
-        <button class="btn btn-sm" id="sillyBtn">Load silly names</button>
+        <button class="btn btn-sm" id="sillyBtn">Example names</button>
         <button class="btn btn-sm" id="clearBtn">Clear</button>
       </div>
-    </section>
-
-    <section class="sec chaos">
-      <h2 class="sec-h">Chaos level <span class="meta" id="twistOdds">60% twist odds</span></h2>
-      <input type="range" id="chaos" min="0" max="3" step="1" value="2" aria-describedby="chaosDesc">
-      <div class="chaos-stops" id="chaosStops">
-        <button class="chaos-stop" data-v="0">Honest</button>
-        <button class="chaos-stop" data-v="1">Mild</button>
-        <button class="chaos-stop" data-v="2">Spicy</button>
-        <button class="chaos-stop" data-v="3">Unhinged</button>
-      </div>
-      <p class="chaos-desc" id="chaosDesc"></p>
     </section>
 
     <section class="sec">
@@ -758,21 +751,11 @@ textarea {
     </section>
 
     <section class="sec">
-      <h2 class="sec-h">Scoreboard</h2>
-      <div class="stats">
-        <div class="stat"><div class="k">Spins</div><div class="v" id="stSpins">0</div></div>
-        <div class="stat"><div class="k">Plot twists</div><div class="v" id="stTwists">0</div><div class="s" id="stSeen">0 seen</div></div>
-        <div class="stat"><div class="k">Trust</div><div class="v" id="stTrust">100%</div><div class="s" id="stTrustLabel">Trustworthy-ish</div></div>
-      </div>
-    </section>
-
-    <section class="sec">
-      <h2 class="sec-h">Hall of fame <button class="btn btn-sm" id="clearHistory">Clear</button></h2>
+      <h2 class="sec-h">Winners <button class="btn btn-sm" id="clearHistory">Clear</button></h2>
       <ol class="history" id="history"></ol>
-      <p class="empty" id="historyEmpty">Nobody has won anything yet. The wheel is waiting.</p>
+      <p class="empty" id="historyEmpty">No winners yet. Press SPIN to pick one.</p>
     </section>
 
-    <p class="foot-note">Every pick starts from a fair, crypto-random draw. What happens after that is between you and the wheel. Set chaos to Honest when the decision actually matters.</p>
   </aside>
 </div>
 
@@ -801,6 +784,8 @@ const ease = {
   outQuart: (t) => 1 - Math.pow(1 - t, 4),
   outQuint: (t) => 1 - Math.pow(1 - t, 5),
   inOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  outElastic: (t) => (t === 0 || t === 1 ? t : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3)) + 1),
+  outBounce: (t) => { const n = 7.5625, d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; },
   outBack: (t) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
 };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -841,10 +826,10 @@ const IDLE_LINES = [
   'Click my face. I dare you.', "I'm a wheel, not a cop. Spin whenever.", 'My therapist says I go in circles.',
   "Every spin is a new beginning. Also a new ending. That's how circles work.",
   "Do you ever think about how I never get to pick anything for myself?",
-  'I studied for a pop quiz once. Nobody asked me anything.', 'If anyone named Kevin shows up, I did not invite him.',
-  'I have 51 plot twists and I am not afraid to use them.', 'I tried karaoke once. The neighbors filed a noise complaint against a wheel.', 'In the mirror universe I am a square. It is very sad there.', 'Please do not unplug me during an update.',
+  'Spin me again. I promise to behave. I do not keep promises.', 'Every spin is perfectly normal. Mostly.',
+  'Go on. What is the worst that could happen?', 'I have a good feeling about this next one. For me, not for you.',
   "I can see you. I have eyes. Wheels aren't supposed to have eyes.",
-  "Turn the chaos up. I won't tell anyone.", 'Someone in that list is about to have the best day of their life. Or a mildly okay one.',
+  'Someone in that list is about to have the best day of their life. Or a mildly okay one.',
 ];
 const POKE_LINES = ['Ow!', "Hey! That's my face.", 'Boop received.', 'Personal space, please.', 'Do that again and I pick you. Wait, you\'re not on the list.', 'I bruise easily. I am made of pixels.', 'Rude.', 'That tickles.', "I'm telling the pointer."];
 const DECLINES = ['nah', "I'm good, thanks.", 'new phone who dis', "I'm washing my hair that day.", 'Let me check with my lawyer. My lawyer says no.', 'Can I phone a friend? The friend also says no.'];
@@ -893,19 +878,12 @@ const GROUNDS = ['The wheel was looking at me funny.', "I had my eyes closed, so
 const SONG = ['Round and round and round I go', "Who's the winner? I don't know", "I've got names and I've got flair", 'One of you is going... where?', "To the winner's circle! (It's me. I'm the circle.)"];
 const STRANGERS = ['Kevin', 'Gary', 'Brenda', 'Todd', 'A Raccoon', 'Gerald (?)', 'Mysterious Greg', 'Steve from Nowhere', 'Linda'];
 const BRIBE_ITEMS = ['half a sandwich', 'a coupon for one (1) hug', 'a very shiny rock', 'a cold french fry', 'two expired bus tickets', 'a drawing of a horse'];
-const CHAOS = [
-  { name: 'Honest', odds: 0, desc: 'Boring but fair. No twists, no jokes at your expense. Use this when the decision actually matters.' },
-  { name: 'Mild', odds: 0.35, desc: 'A little drama now and then: fake-outs, pop quizzes, a mandatory software update, 50 questions (4 of them). The winner is always a real person.' },
-  { name: 'Spicy', odds: 0.6, desc: 'Frequent plot twists. Bribes, hidden names, a shell game, hot potato, a power outage, karaoke, courtroom objections, pizza.' },
-  { name: 'Unhinged', odds: 0.9, desc: 'Almost every spin goes off the rails. Aliens. Gravity failures. Strangers named Kevin. The mirror universe. The wheel may nominate itself.' },
-];
 
 /* =========================================================
    State
    ========================================================= */
 const state = {
   names: store.get('names', DEFAULT_NAMES),
-  chaos: store.get('chaos', 2),
   removeWinner: store.get('removeWinner', false),
   sound: store.get('sound', true),
   busy: false,
@@ -1083,7 +1061,9 @@ const face = new THREE.Mesh(new THREE.CircleGeometry(HUB_R - 0.06, 64), new THRE
 face.position.z = DEPTH + 0.29; wheelRoot.add(face);
 
 // Pointer (pivot at top so it can flap)
-const pointerPivot = new THREE.Group(); pointerPivot.position.set(0, R + 0.95, DEPTH + 0.42); wheelRoot.add(pointerPivot);
+// The arrow rides on an orbit around the wheel's center, so it can wander off and point somewhere else.
+const pointerOrbit = new THREE.Group(); wheelRoot.add(pointerOrbit);
+const pointerPivot = new THREE.Group(); pointerPivot.position.set(0, R + 0.95, DEPTH + 0.42); pointerOrbit.add(pointerPivot);
 {
   const s = new THREE.Shape(); s.moveTo(-0.36, 0); s.lineTo(0.36, 0); s.lineTo(0, -1.05); s.closePath();
   const geo = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3 });
@@ -1147,6 +1127,12 @@ function drawFace(mood, ex, ey, blink) {
       g.lineWidth = 10; g.beginPath(); g.moveTo(60, 70); g.lineTo(110, 92); g.moveTo(196, 70); g.lineTo(146, 92); g.stroke();
       g.beginPath(); g.moveTo(70, 156); g.quadraticCurveTo(C, 214, 186, 156); g.quadraticCurveTo(C, 176, 70, 156); g.fill();
       g.strokeStyle = '#fffdf7'; g.lineWidth = 3; for (let x = 92; x <= 164; x += 18) { g.beginPath(); g.moveTo(x, 166); g.lineTo(x, 182); g.stroke(); }
+      break;
+    case 'plain':
+      g.strokeStyle = 'rgba(42,18,6,.35)'; g.lineWidth = 6;
+      g.beginPath(); g.arc(C, C, 86, 0, TAU); g.stroke();
+      g.beginPath(); g.arc(C, C, 40, 0, TAU); g.stroke();
+      g.fillStyle = 'rgba(42,18,6,.35)'; g.beginPath(); g.arc(C, C, 14, 0, TAU); g.fill();
       break;
     default: // idle
       if (blink) { closed(...L); closed(...Rr); } else { eyeWhite(...L, 22); eyeWhite(...Rr, 22); pupil(...L); pupil(...Rr); }
@@ -1251,17 +1237,29 @@ function ensureWheel() {
 /* ---------- Geometry helpers ---------- */
 const N = () => slices.length;
 const nm = (i) => slices[i]?.name ?? '???';
-function currentIndex() { const s = TAU / N(); return Math.floor(norm(Math.PI / 2 - wheel.rotation.z) / s) % N(); }
-function boundaryIndex() { return N() ? Math.floor((Math.PI / 2 - wheel.rotation.z) / (TAU / N())) : 0; }
+/** World angle the arrow points from (top of the wheel = PI/2). */
+const pointerAngle = () => Math.PI / 2 + pointerOrbit.rotation.z;
+function currentIndex() { const s = TAU / N(); return Math.floor(norm(pointerAngle() - wheel.rotation.z) / s) % N(); }
+function boundaryIndex() { return N() ? Math.floor((pointerAngle() - wheel.rotation.z) / (TAU / N())) : 0; }
 function angDiff(a, b) { let d = norm(b - a); if (d > Math.PI) d -= TAU; return d; }
 /** Rotation that puts slice i (at fraction f across it) under the pointer. dir -1 = clockwise, +1 = counter, 0 = shortest. */
 function targetFor(i, dir = -1, turns = 0, frac = null) {
   const s = TAU / N(); const f = frac ?? rand(0.18, 0.82);
-  const desired = Math.PI / 2 - (i + f) * s;
+  const desired = pointerAngle() - (i + f) * s;
   const cur = wheel.rotation.z;
   if (dir === 0) return cur + angDiff(cur, desired);
   if (dir < 0) return cur - norm(cur - desired) - turns * TAU;
   return cur + norm(desired - cur) + turns * TAU;
+}
+
+/** Orbit rotation that puts the arrow over slice i. dir +1 = counter-clockwise, -1 = clockwise, 0 = shortest. */
+function pointerTargetFor(i, dir = 0, turns = 0, frac = null) {
+  const s = TAU / N(); const f = frac ?? rand(0.2, 0.8);
+  const desired = (i + f) * s + wheel.rotation.z - Math.PI / 2;
+  const cur = pointerOrbit.rotation.z;
+  if (dir === 0) return cur + angDiff(cur, desired);
+  if (dir > 0) return cur + norm(desired - cur) + turns * TAU;
+  return cur - norm(cur - desired) - turns * TAU;
 }
 
 /* ---------- Tweens ---------- */
@@ -1272,6 +1270,21 @@ function tween(dur, update, easing = ease.linear) {
 function rotTo(target, dur, easing = ease.outQuart) {
   const from = wheel.rotation.z;
   return tween(dur, (e) => { wheel.rotation.z = from + (target - from) * e; }, easing);
+}
+function orbitTo(target, dur, easing = ease.inOutCubic) {
+  const from = pointerOrbit.rotation.z;
+  return tween(dur, (e) => { pointerOrbit.rotation.z = from + (target - from) * e; }, easing);
+}
+function pointerToIndex(i, { dir = 0, turns = 0, dur = 1500, easing = ease.inOutCubic, frac = null } = {}) {
+  return orbitTo(pointerTargetFor(i, dir, turns, frac), dur, easing);
+}
+/** Walk the arrow back to the top before a new spin. */
+async function pointerHomeAgain() {
+  const z = pointerOrbit.rotation.z;
+  if (Math.abs(angDiff(0, z)) < 1e-3) { pointerOrbit.rotation.z = 0; lastBoundary = boundaryIndex(); return; }
+  pointerAway = true;
+  await orbitTo(z - angDiff(0, z), 700, ease.inOutCubic);
+  pointerOrbit.rotation.z = 0; pointerAway = false; lastBoundary = boundaryIndex();
 }
 function spinToIndex(i, { turns = 5, dur = null, dir = -1, easing = ease.outQuart, frac = null } = {}) {
   const target = targetFor(i, dir, turns, frac);
@@ -1396,17 +1409,20 @@ function updateCamera(dt) {
    ========================================================= */
 const bubble = $('#bubble'), bubbleText = $('#bubbleText');
 let sayToken = 0, lastSayAt = 0;
-function say(text, ms = 2600) {
+function say(text, ms = 2600, force = false) {
+  if (!state.awake && !force) return sleep(ms);
   const tk = ++sayToken; lastSayAt = performance.now();
   bubbleText.textContent = text; bubble.classList.add('show');
   setTimeout(() => { if (tk === sayToken) bubble.classList.remove('show'); }, ms + 150);
   return sleep(ms);
 }
-const banner = $('#banner'), bannerSub = $('#bannerSub');
+const banner = $('#banner'), bannerBig = $('#bannerBig');
+const BANNER_WORDS = ['WAIT.', 'HOLD ON.', 'UH OH.', 'NOPE.', 'OOPS.', 'HMMM.', 'ACTUALLY...', 'NOT SO FAST.', 'OH NO.', 'ERROR.', 'ONE SEC.', 'UHHH.'];
 async function twistHit(t) {
   state.currentTwist = t;
   Sound.scratch(); shake(0.35); setBulbs('alarm', 1700); setMood('sly', 1700);
-  bannerSub.textContent = `${t.emoji} ${t.name}`;
+  state.awake = true;
+  bannerBig.textContent = pick(BANNER_WORDS);
   banner.classList.remove('show'); void banner.offsetWidth; banner.classList.add('show');
   await sleep(1150);
 }
@@ -1738,28 +1754,6 @@ const TWISTS = [
     }[v], 2600);
     return { eyebrow: 'Pointed out, eventually', title: nm(i), quip: 'The pointer is back at work, {n}. It wants you to know this was personal.' };
   } },
-  { id: 'terms', name: 'Terms & Conditions', emoji: '📜', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    const v = await modal({
-      title: 'Terms & Conditions',
-      html: `<p style="margin:0 0 10px">Before the winner can be revealed, please accept the Wheel's Terms of Spin.</p><ol class="terms">
-        <li>The Wheel is always right, except when it is wrong, in which case see Clause 1.</li>
-        <li>Winning is its own reward. There is no other reward.</li>
-        <li>The Wheel may change its mind at any time, for any reason, or for no reason at all.</li>
-        <li>Complaints may be submitted in writing to the Wheel, who cannot read.</li>
-        <li>Spinning the Wheel does not constitute a contract, a friendship, or a lifestyle.</li>
-        <li>Results may vary. Results will vary. That is the whole point.</li>
-        <li>The Winner agrees to bring snacks next time.</li>
-        <li>The Wheel accepts no liability for dizziness, smugness, or hurt feelings.</li>
-        <li>The Pointer is a separate legal entity and is not party to this agreement.</li>
-        <li>If you scrolled this far, you are a better person than everyone else in the room.</li></ol>`,
-      buttons: [{ label: 'Accept, but louder', v: 2 }, { label: 'Accept', v: 1, primary: true }],
-    });
-    await say(v === 2 ? 'ACCEPTED LOUDLY. Noted.' : "You didn't read that. Nobody does. Not even me.", 2100);
-    return { eyebrow: 'Legally binding-ish winner', title: nm(i), quip: 'Per Clause 7, {n} has agreed to bring snacks next time.' };
-  } },
   { id: 'captcha', name: 'Prove You\'re Human', emoji: '🤖', tier: 2, async run(i) {
     say(pick(SPIN_LINES));
     await spinToIndex(i, { turns: 5 });
@@ -1774,26 +1768,6 @@ const TWISTS = [
     });
     await say(picked === 0 ? 'You selected nothing. Bold strategy. Accepted.' : picked === 9 ? 'You selected everything. Very thorough. Very suspicious.' : "Close enough. You're probably human.", 2300);
     return { eyebrow: 'Selected by a verified human (probably)', title: nm(i), quip: '{n} won. The duck was also strongly considered.' };
-  } },
-  { id: 'ad', name: 'Sponsored Content', emoji: '📺', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    await modal({
-      title: 'A word from our sponsor',
-      html: `<div class="ad"><strong>WheelGrease Premium™</strong><p>For wheels that have seen things. Now with 40% more spin and 0% fewer regrets.</p><p class="fine">Ask your mechanic if WheelGrease is right for you. Side effects include squeaking, glee, and sudden pirouettes. Not for use on shopping carts.</p></div>`,
-      buttons: [{ label: 'Skip ad in 5', v: 1, disabled: true }],
-      mount(_, [btn]) {
-        let n = 5;
-        const iv = setInterval(() => {
-          n--;
-          if (n > 0) btn.textContent = `Skip ad in ${n}`;
-          else { clearInterval(iv); btn.disabled = false; btn.textContent = 'Skip ad ▸'; btn.classList.add('btn-primary'); btn.focus({ preventScroll: true }); }
-        }, 800);
-      },
-    });
-    await say('This ad had feelings, you know.', 1600);
-    return { eyebrow: 'Brought to you by WheelGrease Premium™', title: nm(i), quip: '{n} has been automatically subscribed to three newsletters.' };
   } },
   { id: 'eviltwin', name: 'Evil Twin', emoji: '🥸', tier: 2, async run(i) {
     say(pick(SPIN_LINES));
@@ -1835,18 +1809,6 @@ const TWISTS = [
     say('Timeline altered. Let\'s try that again.', 2000);
     await spinToIndex(i, { turns: 3, dur: 3800 });
     return { eyebrow: 'Winner (timeline B)', title: nm(i), quip: 'Side effect of the time travel: someone in 1998 now owns a slightly different hat.' };
-  } },
-  { id: 'sequel', name: 'The Sequel', emoji: '🎞️', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    const first = nm(i);
-    await say(`${first} has won... the right to spin the wheel AGAIN to pick the real winner.`, 2800);
-    const j = randInt(N());
-    say(`${first} spins!`, 1800);
-    await spinToIndex(j, { turns: 4, dur: 4600 });
-    if (j === i) return { eyebrow: 'Sequel winner', title: first, quip: '{n} won the right to spin again, and picked themselves. Iconic.' };
-    return { eyebrow: 'The sequel', title: nm(j), quip: `${first} spun the wheel and picked {n}. Sequels are always worse for somebody.` };
   } },
   { id: 'forever', name: "Won't Stop", emoji: '🌀', tier: 2, async run(i) {
     say('Wheeeee!', 1500);
@@ -2031,7 +1993,7 @@ TWISTS.push(
     let closed = false;
     const how = await modal({
       title: 'Mystery winner',
-      html: `<p style="margin:0">Guess who it is before all the letters flip.</p><div class="tiles">${chars.map((c, k) => (c === ' ' ? '<span class="tile space"></span>' : `<span class="tile hidden" data-k="${k}">${esc(c)}</span>`)).join('')}</div><button type="button" class="btn btn-sm" id="vowelBtn">Buy a vowel (costs 5% wheel trust)</button>`,
+      html: `<p style="margin:0">Guess who it is before all the letters flip.</p><div class="tiles">${chars.map((c, k) => (c === ' ' ? '<span class="tile space"></span>' : `<span class="tile hidden" data-k="${k}">${esc(c)}</span>`)).join('')}</div><button type="button" class="btn btn-sm" id="vowelBtn">Buy a vowel (costs your dignity)</button>`,
       buttons: [{ label: 'I know who it is!', v: 'know', primary: true }],
       mount(body, _, finish) {
         const tiles = [...body.querySelectorAll('.tile.hidden')];
@@ -2344,15 +2306,6 @@ function dimOthers(keep) {
 }
 TWISTS.push(
   /* Mild */
-  { id: 'horoscope', name: 'Horoscope', emoji: '🔮', tier: 1, async run(i) {
-    await say('Consulting the stars...', 1500);
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    const sign = pick(SIGNS);
-    setMood('sly', 3000);
-    await say(`${nm(i)} is clearly a ${sign}. I can tell by the slice.`, 2300);
-    return { eyebrow: `Chosen by the stars (${sign})`, title: nm(i), quip: `Today's ${sign} horoscope: ${pick(HOROSCOPES)}`, foot: '(The wheel guessed the star sign. It is not qualified to read stars, palms, or most things.)' };
-  } },
   { id: 'fortune', name: 'Fortune Cookie', emoji: '🥠', tier: 1, async run(i) {
     say(pick(SPIN_LINES));
     const p = spinToIndex(i, { turns: 5 });
@@ -2457,21 +2410,6 @@ TWISTS.push(
     await say(`Second place takes it: ${nm(i)}.`, 1600);
     return { eyebrow: 'Runner-up to a sandwich', title: nm(i), quip: '{n} lost the audience vote to a sandwich and won anyway. The sandwich has been eaten in protest.' };
   } },
-  { id: 'news', name: 'Breaking News', emoji: '📰', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    Sound.fanfare();
-    const name = nm(i), other = nm(otherIndex(i, N()));
-    const heads = [`Local wheel picks ${name}. Experts baffled.`, 'Pointer denies all involvement.', 'Confetti stocks up 400%.', `${other} "devastated," seen eating cereal for dinner.`, 'Weather: spinning, with a chance of glitter.', `Neighbors describe ${name} as "quiet" and "kept to themselves."`, 'Sports: wheel still undefeated at being round.'];
-    const text = heads.map((h) => `<span>${esc(h)}</span>`).join('');
-    $('#tickerRoll').innerHTML = text + text;
-    $('#ticker').hidden = false;
-    onCleanup(() => { $('#ticker').hidden = true; });
-    await say('We interrupt this spin for breaking news.', 2200);
-    await say('Back to you in the studio, Wheel.', 1800);
-    return { eyebrow: 'As seen on the news', title: name, quip: '{n} is all over the news. Reporters are camped outside. One of them is a raccoon.' };
-  } },
 
   /* Unhinged */
   { id: 'mirror', name: 'Mirror Universe', emoji: '🪞', tier: 3, async run(i) {
@@ -2489,6 +2427,315 @@ TWISTS.push(
   } },
 );
 
+/* ---------- Season 4: things physically go wrong ---------- */
+function indexAtAngle(a) { const s = TAU / N(); return Math.floor(norm(a - wheel.rotation.z) / s) % N(); }
+function fakeWin(title) {
+  showResult({ eyebrow: 'The wheel has chosen', title, quip: fill(pick(WIN_QUIPS), { n: title }) }, { fake: true });
+}
+TWISTS.push(
+  { id: 'wrongway', name: 'Changed Its Mind', emoji: '↩️', tier: 2, async run(i) {
+    const n = N(); const first = otherIndex(i, n);
+    say(pick(SPIN_LINES));
+    await spinToIndex(first, { turns: 5 });
+    Sound.fanfare(); confetti(50); fakeWin(nm(first));
+    await sleep(1700); hideResult();
+    await twistHit(this);
+    say('Eeny...', 900); await pointerToIndex(randInt(n), { dur: 900 });
+    say('meeny...', 900); await pointerToIndex(randInt(n), { dur: 900 });
+    say('miny...', 900); await pointerToIndex(randInt(n), { dur: 900 });
+    say('...YOU.', 1400); await pointerToIndex(i, { dur: 1300, easing: ease.outBack });
+    return { eyebrow: 'The arrow changed its mind', title: nm(i), quip: `${nm(first)} won for 1.7 seconds. Then the arrow went for a walk and picked {n}. Nobody authorized this.` };
+  } },
+  { id: 'reversal', name: 'Role Reversal', emoji: '🔁', tier: 2, async run(i) {
+    const r0 = wheel.rotation.z;
+    Sound.thunk();
+    await tween(800, (_, t) => { wheel.rotation.z = r0 + Math.sin(t * Math.PI * 12) * 0.05 * (1 - t); });
+    wheel.rotation.z = r0;
+    await twistHit(this);
+    setMood('sleepy', 7000);
+    await say("Nah. I'm not spinning today. Arrow, you do it.", 2200);
+    Sound.whoosh();
+    await pointerToIndex(i, { dir: -1, turns: 4 + randInt(3), dur: 5400, easing: ease.outQuart });
+    await say('See? Teamwork.', 1300);
+    return { eyebrow: 'Spun by the arrow', title: nm(i), quip: 'The wheel refused to spin, so the arrow ran laps around it instead. {n} wins. The wheel will take full credit.' };
+  } },
+  { id: 'pointyou', name: 'It Points at You', emoji: '🫵', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    pointerFree = true; pointerAway = true;
+    const p0 = pointerPivot.position.clone();
+    const pose = (e) => { pointerPivot.position.set(p0.x, p0.y + (0.3 - p0.y) * e, p0.z + 4.5 * e); pointerPivot.rotation.set(-Math.PI / 2 * e, 0, 0); pointerPivot.scale.setScalar(1 + 1.3 * e); };
+    Sound.whoosh();
+    await tween(1300, pose, ease.inOutCubic);
+    shake(0.25); Sound.dun();
+    await say('The arrow has chosen... YOU.', 2000);
+    await say('Yes, you. The one holding the screen.', 2100);
+    await say('...Kidding. You are not even on the list. Breathe.', 2300);
+    await tween(1000, (e) => pose(1 - e), ease.inOutCubic);
+    pointerPivot.position.copy(p0); pointerPivot.rotation.set(0, 0, 0); pointerPivot.scale.setScalar(1);
+    pointerFree = false; pointerAway = false; lastBoundary = boundaryIndex();
+    return { eyebrow: 'After briefly picking you', title: nm(i), quip: 'For a moment there, it was you. Now it is {n}. Your heart rate should return to normal shortly.' };
+  } },
+  { id: 'twoarrows', name: 'Two Arrows', emoji: '⚔️', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const bottom = new THREE.Group(); bottom.rotation.z = Math.PI; wheelRoot.add(bottom);
+    const decoy = pointerPivot.clone(true); decoy.position.copy(pointerHome); decoy.rotation.set(0, 0, 0); bottom.add(decoy);
+    onCleanup(() => wheelRoot.remove(bottom));
+    Sound.whoosh();
+    await tween(800, (e) => { decoy.position.y = pointerHome.y + 7 * (1 - e); }, ease.outBack);
+    const j = indexAtAngle(-Math.PI / 2);
+    const a = nm(i), b = nm(j);
+    if (i === j) {
+      await say(`Wait, there are two arrows now? ...They both say ${a}. Suspicious.`, 2600);
+      await tween(900, (e) => { decoy.position.y = pointerHome.y + 9 * e * e; decoy.rotation.z = 3 * e; });
+      wheelRoot.remove(bottom);
+      return { eyebrow: 'Confirmed by two arrows', title: a, quip: 'A second arrow showed up, agreed, and left. {n} wins, twice.' };
+    }
+    await say(`Wait, two arrows? Top one says ${a}. Bottom one says ${b}.`, 2500);
+    await say("They're going to fight about it.", 1600);
+    pointerFree = true;
+    await tween(1700, (_, t) => { const w = Math.sin(t * 70) * 0.4; pointerPivot.rotation.z = w; decoy.rotation.z = -w; if (rnd() < 0.18) Sound.tick(); });
+    shake(0.35); Sound.thunk();
+    const topWins = rnd() < 0.5;
+    const loser = topWins ? decoy : pointerPivot;
+    const lp = loser.position.clone();
+    const down = topWins ? 1 : -1;
+    Sound.whoosh();
+    await tween(1100, (e) => { loser.position.y = lp.y + down * 11 * e * e; loser.rotation.z = 4 * e; });
+    if (!topWins) {
+      // The bottom arrow takes over the job.
+      pointerPivot.position.copy(pointerHome); pointerPivot.rotation.set(0, 0, 0);
+      pointerOrbit.rotation.z = Math.PI; lastBoundary = boundaryIndex();
+    } else { pointerPivot.rotation.set(0, 0, 0); }
+    wheelRoot.remove(bottom);
+    pointerFree = false;
+    const w = currentIndex();
+    await say(topWins ? 'The top arrow wins by knockout!' : 'The bottom arrow wins! It is the arrow now.', 1900);
+    return { eyebrow: topWins ? 'Top arrow wins the fight' : 'Bottom arrow wins the fight', title: nm(w), quip: `${topWins ? b : a}'s arrow lost the fight and fell off the wheel. {n} wins by knockout.` };
+  } },
+  { id: 'axle', name: 'Off the Axle', emoji: '🛞', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 2.5, 1600, ease.inQuad);
+    Sound.thunk(); Sound.boom(); shake(0.4);
+    pointerAway = true;
+    const r0 = wheel.rotation.z;
+    onCleanup(() => { wheel.position.set(0, 0, 0); });
+    await tween(1500, (e) => { const x = 26 * e; wheel.position.x = x; wheel.rotation.z = r0 - x / R; wheel.position.y = Math.abs(Math.sin(e * 10)) * 0.5 * (1 - e); }, ease.inQuad);
+    await twistHit(this);
+    setMood('shock', 6000);
+    await say('...I fell off myself.', 1900);
+    await say('Hold on. I will go get me.', 2000);
+    Sound.whoosh();
+    const target = targetFor(i, -1, 0);
+    await tween(2800, (e) => { const x = -26 * (1 - e); wheel.position.x = x; wheel.rotation.z = target - x / R; wheel.position.y = Math.abs(Math.sin(e * 8)) * 0.5 * (1 - e); }, ease.outCubic);
+    wheel.position.set(0, 0, 0); wheel.rotation.z = target;
+    pointerAway = false; lastBoundary = boundaryIndex();
+    Sound.thunk();
+    await say('Okay. Back on. Nobody saw that.', 1700);
+    return { eyebrow: 'Recovered from the floor', title: nm(i), quip: 'The wheel fell off its axle, rolled away, came back, and landed on {n}. Please do not report this.' };
+  } },
+  { id: 'kaboom', name: 'Kaboom', emoji: '💥', tier: 2, async run(i) {
+    const name = nm(i);
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 3, 1800, ease.inQuad);
+    Sound.boom(); shake(0.9);
+    const s = TAU / N();
+    const fl = slices.map((sl, k) => { const c = (k + 0.5) * s; const d = rand(6, 11); return { sl, v: new THREE.Vector3(Math.cos(c) * d, Math.sin(c) * d, rand(2, 7)), rx: rand(-6, 6), ry: rand(-6, 6) }; });
+    await tween(900, (e) => fl.forEach((f) => { f.sl.mesh.position.copy(f.v).multiplyScalar(e); f.sl.mesh.rotation.x = f.rx * e; f.sl.mesh.rotation.y = f.ry * e; }), ease.outCubic);
+    await twistHit(this);
+    setMood('shock', 4000);
+    await say('I may have spun a little too hard.', 1900);
+    await say("Don't worry. I'll put myself back together.", 1900);
+    let order = shuffle(state.names.slice());
+    for (let t = 0; t < 6 && order.length > 2 && order.join('\u0001') === state.names.join('\u0001'); t++) order = shuffle(order);
+    state.names = order; writeNames(); ensureWheel();
+    const pieces = slices.map((sl) => ({ sl, from: new THREE.Vector3(rand(-13, 13), rand(-9, 9), rand(2, 8)), rx: rand(-6, 6), ry: rand(-6, 6) }));
+    pieces.forEach((q) => q.sl.mesh.position.copy(q.from));
+    Sound.whoosh();
+    await tween(1500, (e) => pieces.forEach((q) => { q.sl.mesh.position.copy(q.from).multiplyScalar(1 - e); q.sl.mesh.rotation.x = q.rx * (1 - e); q.sl.mesh.rotation.y = q.ry * (1 - e); }), ease.outCubic);
+    pieces.forEach((q) => { q.sl.mesh.position.set(0, 0, 0); q.sl.mesh.rotation.set(0, 0, 0); });
+    Sound.thunk();
+    await say('Good as new. There are a few screws left over. Probably fine.', 2300);
+    await spinToIndex(state.names.indexOf(name), { turns: 3, dur: 3800 });
+    return { eyebrow: 'Rebuilt from spare parts', title: name, quip: 'The wheel exploded and rebuilt itself in a different order. Check your list, it got rearranged too. {n} won anyway.' };
+  } },
+  { id: 'split', name: 'Cracked', emoji: '🪓', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    Sound.boom(); shake(0.5);
+    const r = wheel.rotation.z, s = TAU / N();
+    const worldX = new THREE.Vector3(Math.cos(-r), Math.sin(-r), 0);
+    const side = slices.map((_, k) => (Math.cos((k + 0.5) * s + r) < 0 ? -1 : 1));
+    const place = (amt) => slices.forEach((sl, k) => sl.mesh.position.copy(worldX).multiplyScalar(side[k] * amt));
+    onCleanup(() => place(0));
+    await tween(600, (e) => place(1.7 * e), ease.outBack);
+    await twistHit(this);
+    setMood('shock', 5000);
+    await say('Oh no. I cracked.', 1500);
+    pointerAway = true; pointerFree = true;
+    const p0 = pointerPivot.position.clone();
+    Sound.whoosh();
+    await tween(1000, (e) => { pointerPivot.position.y = p0.y - 11 * e * e; pointerPivot.rotation.z = 2 * e; });
+    await say('...and the arrow fell into the crack.', 2000);
+    Sound.thunk();
+    await tween(700, (e) => place(1.7 * (1 - e)), ease.inQuad);
+    shake(0.3);
+    await say('Duct tape applied. Arrow retrieved.', 1700);
+    await tween(900, (e) => { pointerPivot.position.y = p0.y + 6 * (1 - e); pointerPivot.rotation.z = 0; }, ease.outBounce);
+    pointerPivot.position.copy(p0); pointerFree = false; pointerAway = false; lastBoundary = boundaryIndex();
+    return { eyebrow: 'Held together with duct tape', title: nm(i), quip: 'The wheel cracked in half and the arrow fell in. Both have been repaired. {n} still wins. Please do not lean on the wheel.' };
+  } },
+  { id: 'flat', name: 'Flat Tire', emoji: '🫓', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 6, dur: 6500 });
+    await sleep(1700);
+    Sound.noise(1.8, { type: 'highpass', f: 3000, vol: 0.35 });
+    const B = R + 0.85;
+    const squash = (sy) => { wheelRoot.scale.set(1 + (1 - sy) * 0.35, sy, 1); wheelRoot.position.y = -B * (1 - sy); };
+    onCleanup(() => squash(1));
+    await tween(1400, (e) => squash(1 - 0.42 * e), ease.outCubic);
+    await twistHit(this);
+    setMood('sad', 5000);
+    await say('Sssssss... I think I have a flat.', 2000);
+    await p;
+    await say('Does anyone have a pump?', 1400);
+    let level = 0;
+    await modal({
+      title: 'Roadside assistance',
+      html: '<p style="margin:0">The wheel is flat. Pump it back up.</p><div class="progress"><span id="pumpBar"></span></div><button type="button" class="btn btn-primary" id="pumpBtn">Pump</button>',
+      mount(body, _, finish) {
+        const bar = body.querySelector('#pumpBar'), btn = body.querySelector('#pumpBtn');
+        btn.focus({ preventScroll: true });
+        const auto = setTimeout(() => finish('auto'), 20000);
+        btn.addEventListener('click', () => {
+          if (level >= 5) return;
+          level++; bar.style.width = level * 20 + '%';
+          Sound.noise(0.25, { type: 'bandpass', f: 900, f2: 2200, vol: 0.3 });
+          const from = wheelRoot.scale.y, to = 0.58 + 0.42 * (level / 5);
+          tween(260, (e) => squash(from + (to - from) * e), ease.outBack);
+          btn.textContent = ['Pump', 'Keep going', 'Harder!', 'Almost...', 'One more!', 'Done!'][level];
+          if (level >= 5) { clearTimeout(auto); setTimeout(() => finish('done'), 500); }
+        });
+      },
+    });
+    const from = wheelRoot.scale.y;
+    await tween(400, (e) => squash(from + (1 - from) * e), ease.outBack);
+    squash(1);
+    await say(level >= 5 ? 'Good as new! Thank you, mechanic.' : 'Fine, I inflated myself. Thanks for nothing.', 2000);
+    return { eyebrow: 'Re-inflated and confirmed', title: nm(i), quip: 'The wheel got a flat in the middle of the spin. {n} won anyway. Please check your tire pressure before spinning again.' };
+  } },
+  { id: 'axis', name: 'Wrong Axis', emoji: '🪙', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5, dur: 6600 });
+    await sleep(900);
+    await twistHit(this);
+    setMood('dizzy', 5000);
+    say('Wait, which way do I spin again?', 2600);
+    onCleanup(() => { wheel.rotation.y = 0; });
+    await tween(4300, (e) => { wheel.rotation.y = e * TAU * 5; }, ease.inOutCubic);
+    wheel.rotation.y = 0;
+    await p;
+    await say('Found it. Clockwise. Classic.', 1600);
+    return { eyebrow: 'Spun on the wrong axis', title: nm(i), quip: 'The wheel spun like a coin for a while. {n} won anyway. Heads, apparently.' };
+  } },
+  { id: 'creep', name: 'Still Moving', emoji: '🐢', tier: 1, async run(i) {
+    const n = N(); const steps = 1 + randInt(Math.min(2, n - 1)); const first = (i - steps + n * 3) % n;
+    say(pick(SPIN_LINES));
+    await spinToIndex(first, { turns: 5, frac: 0.8 });
+    Sound.fanfare(); confetti(60); fakeWin(nm(first));
+    await sleep(1900);
+    await twistHit(this);
+    $('#resEyebrow').textContent = '...it is still moving';
+    const live = setInterval(() => { $('#resTitle').textContent = nm(currentIndex()); }, 70);
+    const s = TAU / n;
+    await rotTo(wheel.rotation.z - s * 0.45, 1500, ease.inOutCubic);
+    await sleep(600);
+    await spinToIndex(i, { turns: 0, dur: 2300, easing: ease.inOutCubic, frac: 0.6 });
+    clearInterval(live);
+    await sleep(900); hideResult();
+    return { eyebrow: 'Final answer (probably)', title: nm(i), quip: `${nm(first)} was the winner for about three seconds. The wheel was not finished. It is now. Probably.` };
+  } },
+  { id: 'bounce', name: 'Bounce Back', emoji: '🪀', tier: 1, async run(i) {
+    const n = N(); const steps = 1 + randInt(Math.min(2, n - 1)); const over = (i + steps) % n;
+    say(pick(SPIN_LINES));
+    await spinToIndex(over, { turns: 5, frac: 0.3 });
+    Sound.fanfare(); fakeWin(nm(over));
+    await sleep(1200); hideResult();
+    Sound.boing();
+    await twistHit(this);
+    await rotTo(targetFor(i, 1, 0, 0.5), 1800, ease.outElastic);
+    return { eyebrow: 'After bouncing back', title: nm(i), quip: `The wheel hit a peg on ${nm(over)} and bounced back like a rubber band. {n} wins. ${nm(over)} was so close.` };
+  } },
+  { id: 'frozen', name: 'Not Responding', emoji: '🧊', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 2.2, 1600, ease.inQuad);
+    stage.classList.add('frozen'); onCleanup(() => stage.classList.remove('frozen'));
+    Sound.buzz();
+    await sleep(1500);
+    const v = await modal({
+      title: 'Wheel is not responding',
+      html: '<p style="margin:0">You can wait for it to respond, or close it. If you close it, you might lose the winner.</p>',
+      buttons: [{ label: 'Close the program', v: 'close' }, { label: 'Wait', v: 'wait', primary: true }],
+    });
+    stage.classList.remove('frozen');
+    await twistHit(this);
+    await say(v === 'close' ? "You can't close me. I live here now." : 'Thank you for waiting. Your patience has been noted and ignored.', 2300);
+    await spinToIndex(i, { turns: 3, dur: 3600 });
+    return { eyebrow: 'Recovered after freezing', title: nm(i), quip: 'The wheel froze, recovered, and picked {n}. It would like you to know it was not frozen. It was thinking.' };
+  } },
+  { id: 'closeup', name: 'Too Close', emoji: '👀', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    setMood('happy', 7000);
+    const z1 = cam.d * 0.6;
+    onCleanup(() => { wheelRoot.position.z = 0; });
+    Sound.whoosh();
+    await tween(900, (e) => { wheelRoot.position.z = z1 * e; }, ease.inOutCubic);
+    await say('Hi. Sorry. I just wanted a closer look at you.', 2300);
+    await say('You have something on your face. Oh wait, that is just your face.', 2500);
+    await tween(900, (e) => { wheelRoot.position.z = z1 * (1 - e); }, ease.inOutCubic);
+    wheelRoot.position.z = 0;
+    return { eyebrow: 'After an uncomfortably close look', title: nm(i), quip: '{n} wins. The wheel has been asked to respect personal space.' };
+  } },
+  { id: 'upsidedown', name: 'Upside Down', emoji: '🦘', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5, dur: 6200 });
+    await sleep(1000);
+    await twistHit(this);
+    onCleanup(() => { rootFlip = 0; });
+    Sound.boing();
+    await tween(1300, (e) => { rootFlip = Math.PI * e; }, ease.outBounce);
+    say("G'day! I'm spinning from the other side of the world now.", 2800);
+    await p;
+    await sleep(700);
+    return { eyebrow: 'Picked upside down', title: nm(i), quip: '{n} wins, down under. The wheel will flip back over once you close this. Probably.' };
+  } },
+);
+
+/* After the result card appears, sometimes the wheel is not done yet. */
+async function aftershock(prev, kind) {
+  const n = N(); const from = currentIndex();
+  showResult({ ...prev, quip: fill(prev.quip || '', { n: prev.title }) }, { fake: true });
+  await sleep(2200);
+  Sound.scratch(); shake(0.3);
+  $('#resEyebrow').textContent = pick(['...wait', '...hold on', '...hmm']);
+  const live = setInterval(() => { $('#resTitle').textContent = nm(currentIndex()); }, 70);
+  const step = 1 + randInt(Math.min(2, n - 1));
+  if (kind === 'creep') await spinToIndex((from + step) % n, { turns: 0, dur: 2400, easing: ease.inOutCubic, frac: 0.5 });
+  else if (kind === 'slide') await pointerToIndex((from + (rnd() < 0.5 ? step : n - step)) % n, { dur: 1700, easing: ease.outBack, frac: 0.5 });
+  else await rotTo(targetFor((from - step + n) % n, 1, 0, 0.5), 1700, ease.outElastic);
+  clearInterval(live);
+  $('#resTitle').textContent = nm(currentIndex());
+  await sleep(1100); hideResult();
+  const what = { creep: 'kept rolling', slide: 'arrow wandered off', bounce: 'bounced back' }[kind];
+  return { eyebrow: pick(['Okay, NOW it is final', 'Final answer. Really.', 'Never mind. It is']), title: nm(currentIndex()), quip: `${prev.title} had it. Then the wheel ${what}. {n} wins. Probably.` };
+}
+const AFTERSHOCKS = ['creep', 'slide', 'bounce'].map((id) => ({ id, run: (r) => aftershock(r, id) }));
+
 const GOLDEN = { id: 'golden', name: 'Golden Spin', emoji: '✨', tier: 1, async run(i) {
   await twistHit(this);
   goldMode(); setBulbs('gold', 9000);
@@ -2500,30 +2747,22 @@ const GOLDEN = { id: 'golden', name: 'Golden Spin', emoji: '✨', tier: 1, async
 const ALL_TWISTS = [...TWISTS, GOLDEN];
 
 function chooseTwist() {
-  const c = state.chaos;
-  if (c === 0) return null;
   if (rnd() < 0.014) return GOLDEN;
-  if (rnd() >= CHAOS[c].odds) return null;
-  const eligible = TWISTS.filter((t) => t.tier <= c).map((t) => t.id);
-  state.bag = state.bag.filter((id) => eligible.includes(id));
   if (!state.bag.length) {
-    state.bag = shuffle(eligible.slice());
+    state.bag = shuffle(TWISTS.map((t) => t.id));
     if (state.bag.length > 1 && state.bag[state.bag.length - 1] === state.lastTwist) state.bag.unshift(state.bag.pop());
   }
-  return TWISTS.find((t) => t.id === state.bag.pop());
+  const id = state.bag.pop();
+  return TWISTS.find((t) => t.id === id) || pick(TWISTS);
 }
 
 /* =========================================================
    Spin flow
    ========================================================= */
-let freeSpin = 0, pointerAway = false, lastBoundary = 0, pointerKick = 0;
+let swayZ = 0, rootFlip = 0;
+let freeSpin = 0, pointerAway = false, pointerFree = false, lastBoundary = 0, pointerKick = 0;
 const spinBtn = $('#spinBtn');
 
-async function normalSpin(i) {
-  say(pick(SPIN_LINES));
-  await spinToIndex(i, { turns: 4 + randInt(3) });
-  return { eyebrow: 'The wheel has chosen', title: nm(i), quip: pick(WIN_QUIPS) };
-}
 
 async function spin(forced = null) {
   if (state.busy) return;
@@ -2535,29 +2774,32 @@ async function spin(forced = null) {
   ensureWheel();
   if (placeholder || N() < 2) {
     setMood('sad', 2000);
-    say(state.names.length === 1 ? `Only ${state.names[0]}? I'm a wheel, not a mirror. Add at least one more name.` : 'I need at least two names. Add some in the list.', 3200);
+    say(state.names.length === 1 ? `Only ${state.names[0]}? I'm a wheel, not a mirror. Add at least one more name.` : 'I need at least two names. Add some in the list.', 3200, true);
     $('#names').focus();
     return;
   }
   state.busy = true; spinBtn.disabled = true; spinBtn.textContent = '...';
   state.spins++;
+  await pointerHomeAgain();
   const i = randInt(N());
+  const forcedAfter = typeof forced === 'string' && forced.includes('+') ? forced.split('+')[1] : null;
+  if (forcedAfter) forced = forced.split('+')[0];
   const twist = forced ? ALL_TWISTS.find((t) => t.id === forced) : chooseTwist();
   let result;
   try {
-    result = twist ? await twist.run(i) : await normalSpin(i);
+    result = await twist.run(i);
+    // Sometimes the result is not final either.
+    const plain = !result.winner && !result.sad && result.title === nm(currentIndex());
+    const after = forcedAfter ? AFTERSHOCKS.find((a) => a.id === forcedAfter) : (!forced && plain && twist.id !== 'golden' && rnd() < 0.28 ? pick(AFTERSHOCKS) : null);
+    if (after && plain) result = await after.run(result);
   } catch (err) {
     console.error(err);
-    freeSpin = 0; pointerPivot.position.copy(pointerHome); pointerPivot.rotation.z = 0; pointerAway = false;
-    wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1); cam.zoom = 0; cam.pull = 1; letterbox(false);
-    result = { eyebrow: 'Something broke', title: nm(currentIndex()), quip: 'The twist crashed, so the wheel just pointed at somebody.' };
+    freeSpin = 0; pointerPivot.position.copy(pointerHome); pointerPivot.rotation.set(0, 0, 0); pointerAway = false; pointerPivot.visible = true;
+    wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1); wheel.position.set(0, 0, 0); wheel.rotation.x = wheel.rotation.y = 0;
+    cam.zoom = 0; cam.pull = 1; letterbox(false); modalEl.hidden = true;
+    result = { eyebrow: 'The wheel has chosen', title: nm(currentIndex()), quip: 'Something went wrong, so the wheel just pointed at somebody.' };
   }
-  if (twist) {
-    state.twists++; state.seen.add(twist.id); state.lastTwist = twist.id;
-    state.trust = Math.max(-99, state.trust - (6 + randInt(9)));
-  } else {
-    state.trust = Math.min(100, state.trust + 3);
-  }
+  state.lastTwist = twist.id;
   const winnerName = result.winner ?? result.title;
   result.quip = fill(result.quip || '', { n: winnerName });
   if (state.removeWinner && state.names.includes(winnerName)) {
@@ -2569,7 +2811,6 @@ async function spin(forced = null) {
   state.lastResult = { ...result, pointed: nm(currentIndex()) };
   showResult(result);
   addHistory(result, twist);
-  updateStats();
   state.busy = false; spinBtn.disabled = false; spinBtn.textContent = 'SPIN';
 }
 
@@ -2581,7 +2822,7 @@ function applyPendingRemoval() {
 }
 
 /* =========================================================
-   Panel: names, chaos, toggles, history
+   Panel: names, toggles, history
    ========================================================= */
 const namesEl = $('#names');
 function parseNames(text) { return text.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 60); }
@@ -2610,44 +2851,14 @@ $('#shuffleBtn').addEventListener('click', () => { setNames(shuffle(parseNames(n
 $('#sillyBtn').addEventListener('click', () => { setNames(SILLY_NAMES); say('Ah, the usual suspects.', 2000); });
 $('#clearBtn').addEventListener('click', () => { setNames([]); say('An empty wheel. Very zen. Very useless.', 2400); });
 
-const chaosEl = $('#chaos');
-function setChaos(v, announce = false) {
-  state.chaos = v; chaosEl.value = v; store.set('chaos', v);
-  document.querySelectorAll('.chaos-stop').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === v)));
-  $('#chaosDesc').textContent = CHAOS[v].desc;
-  $('#twistOdds').textContent = v === 0 ? 'no twists' : `${Math.round(CHAOS[v].odds * 100)}% twist odds`;
-  $('#hudChaos').textContent = `Chaos: ${CHAOS[v].name}`;
-  const total = TWISTS.filter((t) => t.tier <= Math.max(v, 1)).length;
-  $('#stSeen').textContent = `${state.seen.size} of ${TWISTS.length} seen`;
-  if (announce) say(['Fine. I will behave. Ugh.', 'A little spice. Just a pinch.', 'Ooh, spicy. I like you.', 'UNHINGED? Oh, you have no idea what you just did.'][v], 2400);
-  return total;
-}
-chaosEl.addEventListener('input', () => setChaos(+chaosEl.value, true));
-document.querySelectorAll('.chaos-stop').forEach((b) => b.addEventListener('click', () => setChaos(+b.dataset.v, true)));
-
 const removeEl = $('#removeWinner'), soundEl = $('#soundOn');
 removeEl.checked = state.removeWinner; soundEl.checked = state.sound;
 removeEl.addEventListener('change', () => { state.removeWinner = removeEl.checked; store.set('removeWinner', state.removeWinner); });
 soundEl.addEventListener('change', () => { state.sound = soundEl.checked; store.set('sound', state.sound); if (state.sound) { Sound.init(); Sound.ding(); } });
 
-function trustLabel(t) {
-  if (t >= 85) return 'Trustworthy-ish';
-  if (t >= 60) return 'Suspicious';
-  if (t >= 35) return 'Under investigation';
-  if (t >= 10) return 'Known criminal';
-  if (t >= 0) return 'Wanted in 3 states';
-  return 'Negative trust. Impressive.';
-}
-function updateStats() {
-  $('#stSpins').textContent = state.spins;
-  $('#stTwists').textContent = state.twists;
-  $('#stSeen').textContent = `${state.seen.size} of ${TWISTS.length} seen`;
-  $('#stTrust').textContent = `${state.trust}%`;
-  $('#stTrustLabel').textContent = trustLabel(state.trust);
-  $('#hudTrust').textContent = `${state.trust}%`;
-}
+function updateStats() { /* trust is tracked quietly; nothing on screen */ }
 function addHistory(result, twist) {
-  state.history.unshift({ n: state.spins, title: result.title, via: twist ? `${twist.emoji} ${twist.name}` : 'Fair and square', twisted: !!twist });
+  state.history.unshift({ n: state.spins, title: result.title, via: `${twist.emoji} ${result.eyebrow}`, twisted: true });
   state.history = state.history.slice(0, 40);
   renderHistory();
 }
@@ -2689,8 +2900,8 @@ canvas.addEventListener('pointerup', (e) => {
   if (pickResolver && hits[0].object.userData.slice !== undefined) {
     Sound.pop(); pickResolver(hits[0].object.userData.slice);
   } else if (hits[0].object === face || hits[0].object === hub) {
-    Sound.init(); Sound.boing(); setMood('shock', 700); shake(0.12);
-    say(pick(POKE_LINES), 1800);
+    Sound.init(); Sound.boing(); shake(0.12);
+    if (state.awake) { setMood('shock', 700); say(pick(POKE_LINES), 1800); }
   } else if (!state.busy) spin();
 });
 window.addEventListener('pointermove', (e) => {
@@ -2721,11 +2932,11 @@ function frame(now) {
       lastBoundary = b;
     }
   }
-  if (!pointerAway) { pointerPivot.rotation.z = pointerKick; pointerKick *= Math.pow(0.0005, dt); }
+  if (!pointerAway && !pointerFree) { pointerPivot.rotation.z = pointerKick; pointerKick *= Math.pow(0.0005, dt); }
 
   // Face mood
   const speed = Math.abs(wheel.rotation.z - lastRot) / Math.max(dt, 1e-3); lastRot = wheel.rotation.z;
-  let mood = speed > 6 ? 'dizzy' : 'idle';
+  let mood = !state.awake ? 'plain' : speed > 6 ? 'dizzy' : 'idle';
   if (now < faceState.lockUntil) mood = faceState.lockMood;
   if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + rand(2500, 5500); }
   const blink = now < blinkUntil;
@@ -2733,12 +2944,13 @@ function frame(now) {
   if (key !== faceState.key) { faceState.key = key; drawFace(mood, faceState.ex, faceState.ey, blink); }
 
   // Idle chatter
-  if (!state.busy && resultEl.hidden && modalEl.hidden && now > nextIdleLine && now - lastSayAt > 8000) {
+  if (state.awake && !state.busy && resultEl.hidden && modalEl.hidden && now > nextIdleLine && now - lastSayAt > 8000) {
     say(pick(IDLE_LINES), 3200); nextIdleLine = now + rand(16000, 26000);
   }
 
   // Gentle idle sway so the wheel feels alive
-  if (!state.busy && !tweens.size && !freeSpin) wheelRoot.rotation.z = Math.sin(now / 1400) * 0.012; else wheelRoot.rotation.z *= 0.9;
+  swayZ = (!state.busy && !tweens.size && !freeSpin) ? Math.sin(now / 1400) * 0.012 : swayZ * 0.9;
+  wheelRoot.rotation.z = rootFlip + swayZ;
 
   updateBulbs(now / 1000, speed > 1.5);
   updateConfetti(dt);
@@ -2754,14 +2966,12 @@ function frame(now) {
 async function boot() {
   namesEl.value = state.names.join('\n');
   updateNameCount();
-  setChaos(Math.max(0, Math.min(3, +state.chaos || 0)));
-  updateStats(); renderHistory();
+  renderHistory();
   try { await Promise.race([document.fonts.load('64px "Lilita One"'), sleep(1800)]); } catch { /* fallback font is fine */ }
   resize();
   ensureWheel();
   wheel.rotation.z = targetFor(0, 0, 0, 0.5); lastBoundary = boundaryIndex();
   requestAnimationFrame(frame);
-  setTimeout(() => say('Hi! I\'m the wheel. Press SPIN, and expect the unexpected.', 3600), 600);
 }
 boot();
 
