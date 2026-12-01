@@ -21,8 +21,8 @@ Three.js (r160) loads from jsDelivr and the fonts load from Google Fonts. Sound 
 |-----------|-----------:|-----------------|
 | Honest    | 0%  | Nothing. Use this when the decision actually matters. |
 | Mild      | 35% | Gentle drama. The winner is always a real person. |
-| Spicy     | 60% | Bribes, strikes, paperwork, identity theft, pizza. |
-| Unhinged  | 90% | Aliens, gravity failures, the wheel wins, nobody wins. |
+| Spicy     | 60% | Bribes, hidden names, quizzes, hot potato, hold music, pizza. |
+| Unhinged  | 90% | Aliens, gravity failures, strangers named Kevin, the wheel wins, nobody wins. |
 
 A 1-in-70 **Golden Spin** can show up at any chaos level above Honest.
 
@@ -30,13 +30,17 @@ Twists are drawn from a shuffled bag, so you see all of them before any repeats.
 
 ### The twists
 
-**Mild:** Psych!, Out of Breath, Hold Please, Speedrun Any%, Respectfully No, Movie Trailer, Excessive Drumroll
+42 in total.
 
-**Spicy:** Moonwalk, Bribery Scandal, Identity Theft, Pointer on Strike, Terms & Conditions, Prove You're Human, Sponsored Content, Evil Twin, Photo Finish, Time Traveler, The Sequel, Won't Stop, Pizza Time
+**Mild:** Psych!, Out of Breath, Hold Please, Speedrun Any%, Respectfully No, Movie Trailer, Excessive Drumroll, Pop Quiz, 50 Questions, Letter by Letter, Autocorrect, The Wheel Is Typing..., Software Update
 
-**Unhinged:** Self-Nomination, Abducted, Gravity Failure, Everybody Wins, Existential Crisis, Reverse Card
+**Spicy:** Moonwalk, Bribery Scandal, Identity Theft, Pointer on Strike, Terms & Conditions, Prove You're Human, Sponsored Content, Evil Twin, Photo Finish, Time Traveler, The Sequel, Won't Stop, Pizza Time, On Hold, Name Tax, Shell Game, Envelope-ception, Spelling Bee, Rock Paper Scissors, Hot Potato, Power Outage, 50/50 Lifeline
 
-When a twist ends with an absurd result ("The Wheel", "Nobody", "Everyone!"), the card still tells you which name the pointer actually landed on.
+**Unhinged:** Self-Nomination, Abducted, Gravity Failure, Everybody Wins, Existential Crisis, Reverse Card, Who's Kevin?
+
+Some twists hide the names on the wheel (Letter by Letter, Envelope-ception, Shell Game, On Hold, Software Update, The Wheel Is Typing...) so you can't read the winner off the pointer before the reveal. Some ask you something first: an easy pop quiz, 50 questions (it gives up after 4), a spelling test, or Rock Paper Scissors against the wheel. Your answers change the jokes, not the winner.
+
+When a twist ends with an absurd result ("The Wheel", "Nobody", "Everyone!", "Kevin"), the card still tells you which name the pointer actually landed on.
 
 ### Other things to try
 

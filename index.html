@@ -431,6 +431,72 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .chaos-stop:f
 .stage.vhs .vhs-tag { animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
+/* Hot potato countdown */
+.countdown {
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  pointer-events: none;
+  font-family: var(--display);
+  font-size: clamp(64px, 12vw, 140px);
+  line-height: 1;
+  color: var(--paper);
+  -webkit-text-stroke: 3px var(--curtain-a);
+  text-shadow: 0 8px 0 var(--coral), 0 16px 40px rgba(0, 0, 0, .6);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Power outage: darken the curtain behind the canvas */
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity .25s;
+  pointer-events: none;
+}
+.stage.dark::before { opacity: .9; }
+
+/* Pieces used inside twist dialogs */
+.tiles { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0 12px; }
+.tile {
+  min-width: 34px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  font-family: var(--display);
+  font-size: 28px;
+  color: var(--paper-ink);
+  background: var(--paper);
+  border-radius: 6px;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .15);
+}
+.tile.hidden { color: transparent; background: var(--sky); }
+.tile.space { background: none; box-shadow: none; min-width: 18px; }
+.tile.flip { animation: flip .35s ease-out; }
+@keyframes flip { from { transform: rotateX(90deg); } to { transform: none; } }
+.progress { height: 14px; background: var(--ink); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin: 12px 0 6px; }
+.progress span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mint), var(--sky)); transition: width .45s ease; }
+.big-line { font-family: var(--display); font-size: 30px; color: var(--gold); margin: 10px 0; line-height: 1.1; }
+.env { font-size: 64px; text-align: center; line-height: 1.2; }
+.reveal-name { font-family: var(--display); font-size: 40px; color: var(--gold); text-align: center; margin: 6px 0 0; overflow-wrap: anywhere; }
+.q { font-size: 19px; font-weight: 800; margin: 12px 0 4px; }
+.qcount { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+.field {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-size: 18px;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.card .title.typing::after { content: "|"; color: var(--fg); animation: blink .8s steps(2) infinite; }
+
 /* ---------- Panel ---------- */
 .panel {
   background: var(--ink-2);
@@ -585,6 +651,7 @@ textarea {
     <div class="lb bot"></div>
     <div class="trailer" id="trailer"></div>
     <div class="vhs-tag" id="vhsTag" hidden>◀◀ REWIND</div>
+    <div class="countdown" id="countdown" hidden></div>
 
     <button class="stop-btn" id="stopBtn" hidden>PLEASE STOP</button>
 
@@ -648,7 +715,7 @@ textarea {
       <h2 class="sec-h">Scoreboard</h2>
       <div class="stats">
         <div class="stat"><div class="k">Spins</div><div class="v" id="stSpins">0</div></div>
-        <div class="stat"><div class="k">Plot twists</div><div class="v" id="stTwists">0</div><div class="s" id="stSeen">0 of 25 seen</div></div>
+        <div class="stat"><div class="k">Plot twists</div><div class="v" id="stTwists">0</div><div class="s" id="stSeen">0 seen</div></div>
         <div class="stat"><div class="k">Trust</div><div class="v" id="stTrust">100%</div><div class="s" id="stTrustLabel">Trustworthy-ish</div></div>
       </div>
     </section>
@@ -728,17 +795,42 @@ const IDLE_LINES = [
   'Click my face. I dare you.', "I'm a wheel, not a cop. Spin whenever.", 'My therapist says I go in circles.',
   "Every spin is a new beginning. Also a new ending. That's how circles work.",
   "Do you ever think about how I never get to pick anything for myself?",
+  'I studied for a pop quiz once. Nobody asked me anything.', 'If anyone named Kevin shows up, I did not invite him.',
+  'I have 42 plot twists and I am not afraid to use them.', 'Please do not unplug me during an update.',
   "I can see you. I have eyes. Wheels aren't supposed to have eyes.",
   "Turn the chaos up. I won't tell anyone.", 'Someone in that list is about to have the best day of their life. Or a mildly okay one.',
 ];
 const POKE_LINES = ['Ow!', "Hey! That's my face.", 'Boop received.', 'Personal space, please.', 'Do that again and I pick you. Wait, you\'re not on the list.', 'I bruise easily. I am made of pixels.', 'Rude.', 'That tickles.', "I'm telling the pointer."];
 const DECLINES = ['nah', "I'm good, thanks.", 'new phone who dis', "I'm washing my hair that day.", 'Let me check with my lawyer. My lawyer says no.', 'Can I phone a friend? The friend also says no.'];
+const QUIZ = [
+  { q: 'What color is an orange?', a: ['Orange', 'Blue', 'Purple', 'Depends on its mood'], wrong: 'Bold answer. Wrong, but bold.' },
+  { q: 'How many legs does a three-legged stool have?', a: ['3', '4', '7', "Stools don't have legs. They have dreams."], wrong: 'It was in the question. The answer was IN the question.' },
+  { q: 'What do cows drink?', a: ['Water', 'Milk', 'Chocolate milk', 'Oat milk, ironically'], wrong: 'Cows drink water. The wheel is disappointed, but not surprised.' },
+  { q: 'What is 2 + 2?', a: ['4', '22', 'Fish', 'Depends who is asking'], wrong: 'Interesting. The wheel will allow it under New Math.' },
+  { q: 'Which is heavier: a kilo of feathers or a kilo of bricks?', a: ['They weigh the same', 'Bricks', 'Feathers', 'My emotional baggage'], wrong: 'They are both a kilo. That was the whole joke.' },
+  { q: 'How many months have 28 days?', a: ['All 12', 'Just February', 'None', 'Only the lazy ones'], wrong: 'Every month has 28 days. Some just keep going.' },
+  { q: 'If a plane crashes on the border of two countries, where do you bury the survivors?', a: ["You don't bury survivors", 'The bigger country', 'Split them 50/50', 'At sea'], wrong: "Survivors. They're alive. Please don't bury them." },
+  { q: 'What goes up but never comes down?', a: ['Your age', 'A balloon', 'The wheel', 'Rent'], wrong: 'Okay, "rent" is also correct and the wheel feels seen.' },
+];
+const FIFTY_Q = [
+  { q: 'Are you sure you want to win?', a: ['Yes', 'No'] },
+  { q: 'Are you SURE sure?', a: ['Yes', 'Yes, but quieter'] },
+  { q: 'Pick your favorite number between 1 and 1.', a: ['1', '1'] },
+  { q: 'Is a hot dog a sandwich?', a: ['Yes', 'No', "I'd rather not get into it"] },
+  { q: 'Do you promise to use this win responsibly?', a: ['I promise', 'I make no promises'] },
+  { q: 'Can you hear the wheel humming right now?', a: ['Yes', 'No', '...it hums?'] },
+  { q: 'Would you still want to win if you were a worm?', a: ['Yes', 'Obviously'] },
+  { q: 'On a scale of 1 to 5, how much do you trust the wheel?', a: ['1', '2', '3', '4', '5'] },
+  { q: 'What is the airspeed velocity of a wheel?', a: ['Fast', 'Round', 'Yes'] },
+];
+const AUTOCORRECT = { a: 'Avocado', b: 'Burrito', c: 'Cabbage', d: 'Duck', e: 'Eggplant', f: 'Flamingo', g: 'Goose', h: 'Hamster', i: 'Iguana', j: 'Jellybean', k: 'Kumquat', l: 'Llama', m: 'Muffin', n: 'Noodle', o: 'Otter', p: 'Potato', q: 'Quiche', r: 'Raccoon', s: 'Sausage', t: 'Taco', u: 'Unicorn', v: 'Vacuum', w: 'Waffle', x: 'Xylophone', y: 'Yam', z: 'Zucchini' };
+const STRANGERS = ['Kevin', 'Gary', 'Brenda', 'Todd', 'A Raccoon', 'Gerald (?)', 'Mysterious Greg', 'Steve from Nowhere', 'Linda'];
 const BRIBE_ITEMS = ['half a sandwich', 'a coupon for one (1) hug', 'a very shiny rock', 'a cold french fry', 'two expired bus tickets', 'a drawing of a horse'];
 const CHAOS = [
   { name: 'Honest', odds: 0, desc: 'Boring but fair. No twists, no jokes at your expense. Use this when the decision actually matters.' },
-  { name: 'Mild', odds: 0.35, desc: 'A little drama now and then: fake-outs, phone calls, a tired wheel. The winner is always a real person.' },
-  { name: 'Spicy', odds: 0.6, desc: 'Frequent plot twists. Bribes, a pointer on strike, identity theft, terms and conditions, pizza.' },
-  { name: 'Unhinged', odds: 0.9, desc: 'Almost every spin goes off the rails. Aliens. Gravity failures. The wheel may nominate itself.' },
+  { name: 'Mild', odds: 0.35, desc: 'A little drama now and then: fake-outs, pop quizzes, a mandatory software update, 50 questions (4 of them). The winner is always a real person.' },
+  { name: 'Spicy', odds: 0.6, desc: 'Frequent plot twists. Bribes, hidden names, a shell game, hot potato, a power outage, hold music, pizza.' },
+  { name: 'Unhinged', odds: 0.9, desc: 'Almost every spin goes off the rails. Aliens. Gravity failures. Strangers named Kevin. The wheel may nominate itself.' },
 ];
 
 /* =========================================================
@@ -834,6 +926,21 @@ const Sound = {
   ring() { for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { this.tone(1250, 0.05, { vol: 0.1, at: r * 0.7 + k * 0.06 }); this.tone(1560, 0.05, { vol: 0.08, at: r * 0.7 + k * 0.06 + 0.03 }); } },
   ufo() { for (let k = 0; k < 10; k++) this.tone(k % 2 ? 520 : 780, 0.22, { type: 'sine', vol: 0.1, at: k * 0.18, slideTo: k % 2 ? 780 : 520 }); },
   cymbal() { this.noise(1.3, { type: 'highpass', f: 6500, vol: 0.22 }); },
+  boom() { this.noise(1.1, { type: 'lowpass', f: 900, f2: 60, q: 0.7, vol: 0.7 }); this.tone(90, 0.9, { vol: 0.4, slideTo: 30 }); },
+  thunk() { this.tone(70, 0.25, { type: 'square', vol: 0.18, slideTo: 40 }); this.noise(0.12, { type: 'lowpass', f: 500, vol: 0.3 }); },
+  buzz() { this.tone(110, 0.5, { type: 'sawtooth', vol: 0.12 }); this.tone(116, 0.5, { type: 'sawtooth', vol: 0.12 }); },
+  hold(seconds) {
+    // Elevator music. Deliberately bland.
+    if (!this.ok) return () => {};
+    const bus = this.ctx.createGain(); bus.gain.value = 0.9; bus.connect(this.master);
+    const tune = [523, 659, 784, 659, 587, 698, 880, 698, 523, 659, 784, 1047, 988, 784, 659, 587];
+    const step = 0.28;
+    for (let k = 0; k * step < seconds; k++) {
+      this.tone(tune[k % tune.length], step * 0.9, { type: 'triangle', vol: 0.09, at: k * step, dest: bus });
+      if (k % 4 === 0) this.tone(tune[k % tune.length] / 4, step * 3.6, { type: 'sine', vol: 0.08, at: k * step, dest: bus });
+    }
+    return () => { bus.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.05); setTimeout(() => bus.disconnect(), 500); };
+  },
   drumroll(seconds) {
     if (!this.ok) return () => {};
     const bus = this.ctx.createGain(); bus.connect(this.master);
@@ -856,7 +963,7 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 300);
 
-scene.add(new THREE.HemisphereLight(0xfff1dc, 0x3a1020, 1.25));
+const hemi = new THREE.HemisphereLight(0xfff1dc, 0x3a1020, 1.25); scene.add(hemi);
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.2); keyLight.position.set(3, 6, 10); scene.add(keyLight);
 const warm = new THREE.PointLight(0xff4f6d, 40, 40); warm.position.set(-7, -3, 5); scene.add(warm);
 const cool = new THREE.PointLight(0x3fb8ef, 30, 40); cool.position.set(7, 4, 5); scene.add(cool);
@@ -1118,6 +1225,7 @@ function updateBulbs(t, spinning) {
     else if (mode === 'gold') { on = true; }
     else if (mode === 'spin') { on = (k + Math.floor(t * 22)) % 3 === 0; }
     else if (mode === 'sad') { on = k % 6 === 0; col = C_SKY; }
+    else if (mode === 'off') { m.emissiveIntensity = 0; return; }
     else { on = (k + Math.floor(t * 5)) % 4 === 0; }
     m.emissive.copy(col); m.emissiveIntensity = on ? 2.6 : 0.18;
   });
@@ -1264,8 +1372,8 @@ function modal({ title, html = '', buttons = [], mount = null }) {
       actions.append(el); return el;
     });
     modalEl.hidden = false;
-    mount?.($('#modalBody'), els, finish);
     (els.find((e) => !e.disabled) || els[0])?.focus({ preventScroll: true });
+    mount?.($('#modalBody'), els, finish);
   });
 }
 function letterbox(on) { stage.classList.toggle('cinema', on); }
@@ -1346,6 +1454,61 @@ async function gravityFail(keep) {
   await Promise.all(all);
   order.forEach((k) => { slices[k].mesh.visible = false; });
 }
+/** Replace every label with `text` until restored (restore is safe to call twice). */
+function hideLabels(text = '???') {
+  let done = false;
+  slices.forEach((_, k) => setLabel(k, text));
+  const restore = () => { if (done) return; done = true; slices.forEach((sl, k) => setLabel(k, sl.name)); };
+  onCleanup(restore);
+  return restore;
+}
+/** Paint every slice the same so nobody can track the winner by color. */
+function disguise() {
+  let done = false;
+  const saved = slices.map((sl) => sl.mat.color.clone());
+  slices.forEach((sl, k) => { sl.mat.color.set(k % 2 ? '#7a4a57' : '#6a3d4a'); setLabel(k, '?', '#6a3d4a'); });
+  const restore = () => { if (done) return; done = true; slices.forEach((sl, k) => { if (saved[k]) sl.mat.color.copy(saved[k]); setLabel(k, sl.name); }); };
+  onCleanup(restore);
+  return restore;
+}
+function glow(i, ms = 1500) {
+  const m = slices[i]?.mat; if (!m) return Promise.resolve();
+  m.emissive.set('#ffc23d');
+  return tween(ms, (_, t) => { m.emissiveIntensity = 0.9 * Math.abs(Math.sin(t * Math.PI * 4)); }).then(() => { m.emissive.set('#000000'); m.emissiveIntensity = 1; });
+}
+function setDark(level) {
+  hemi.intensity = 1.25 * (1 - level * 0.97);
+  keyLight.intensity = 2.2 * (1 - level * 0.98);
+  warm.intensity = 40 * (1 - level); cool.intensity = 30 * (1 - level);
+  slices.forEach((sl) => sl.label.material.color.setScalar(1 - level * 0.93));
+  stage.classList.toggle('dark', level > 0.5);
+}
+let pickResolver = null;
+/** Wait for the viewer to click a slice. Resolves -1 on timeout. */
+function pickSlice(ms) {
+  return new Promise((res) => {
+    const t = setTimeout(() => { pickResolver = null; res(-1); }, ms);
+    pickResolver = (k) => { clearTimeout(t); pickResolver = null; res(k); };
+  });
+}
+async function typeOut(el, text, ms = 110) {
+  el.textContent = '';
+  for (const ch of text) { el.textContent += ch; Sound.tick(); await sleep(ms); }
+}
+async function backspace(el, ms = 60) {
+  while (el.textContent.length) { el.textContent = el.textContent.slice(0, -1); await sleep(ms); }
+}
+function listNames(arr) {
+  if (arr.length <= 3) return arr.length === 1 ? arr[0] : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1];
+  return `${arr.slice(0, 3).join(', ')} and ${arr.length - 3} others`;
+}
+/** A sequence of dialogs. Each step: { title, html, buttons }. Returns the answers. */
+async function modalChain(steps) {
+  const out = [];
+  for (const s of steps) out.push(await modal(s));
+  return out;
+}
+
 function goldMode() {
   const saved = slices.map((sl) => ({ c: sl.mat.color.clone(), m: sl.mat.metalness, r: sl.mat.roughness }));
   slices.forEach((sl, k) => { sl.mat.color.set(k % 2 ? '#ffd35c' : '#f0b429'); sl.mat.metalness = 0.9; sl.mat.roughness = 0.25; setLabel(k, sl.name, '#ffd35c'); });
@@ -1751,6 +1914,358 @@ const TWISTS = [
     return { eyebrow: 'Reverse card played', title: `Everyone except ${nm(i)}`, quip: "The wheel picked {n} as the only person who DIDN'T win. It builds character.", winner: nm(i), sad: true };
   } },
 ];
+/* ---------- Season 2: more twists ---------- */
+TWISTS.push(
+  /* Mild */
+  { id: 'quiz', name: 'Pop Quiz', emoji: '📝', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const name = nm(i); const Q = pick(QUIZ);
+    const opts = shuffle(Q.a.map((text, k) => ({ text, k })));
+    const v = await modal({
+      title: 'Pop quiz!',
+      html: `<p style="margin:0"><strong>${esc(name)}</strong>, to claim your prize, answer one easy question.</p><p class="q">${esc(Q.q)}</p>`,
+      buttons: opts.map((o) => ({ label: o.text, v: o.k })),
+    });
+    if (v === 0) { Sound.ding(); await say('Correct! Big brain energy.', 1800); }
+    else { Sound.buzz(); await say(Q.wrong, 2600); await say('The wheel will allow it anyway. Low standards.', 2000); }
+    return { eyebrow: v === 0 ? 'Winner, academically verified' : 'Winner, academically questionable', title: name, quip: v === 0 ? '{n} answered correctly and has been awarded an honorary degree in Obvious Studies.' : '{n} got an easy question wrong and won anyway. That is called privilege.' };
+  } },
+  { id: 'fiftyq', name: '50 Questions', emoji: '📋', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const name = nm(i);
+    await say(`Before ${name} can claim the prize, they must answer 50 questions.`, 2400);
+    const qs = shuffle(FIFTY_Q.slice()).slice(0, 4);
+    const bar = (k) => `<div class="progress"><span style="width:${(k / 50) * 100}%"></span></div>`;
+    const answers = await modalChain(qs.map((q, k) => ({
+      title: `Question ${k + 1} of 50`,
+      html: `<p class="qcount">Mandatory winner verification</p>${bar(k)}<p class="q">${esc(q.q)}</p>`,
+      buttons: q.a.map((a, n) => ({ label: a, v: n, primary: n === 0 })),
+    })));
+    if (answers[0] === 1 && qs[0].a[1] === 'No') await say('Too late. You already won.', 1600);
+    await modal({ title: 'Questions 5 to 49 of 50', html: `${bar(49)}<p style="margin:0">Skipped. The wheel got bored halfway through writing them.</p>`, buttons: [{ label: 'Fair enough', v: 1, primary: true }] });
+    const last = await modal({ title: 'Question 50 of 50', html: `${bar(50)}<p class="q">Final question: was that worth it?</p>`, buttons: [{ label: 'I want my time back', v: 2 }, { label: 'No', v: 1 }, { label: 'Yes', v: 0, primary: true }] });
+    await say(['Wonderful. See you next spin for 50 more.', 'Rude, but honest.', 'Time is a flat circle. Like me.'][last], 2000);
+    return { eyebrow: 'Passed all 50 questions (4 of them)', title: name, quip: '{n} has been officially verified as a winner by a rigorous process the wheel made up just now.' };
+  } },
+  { id: 'letters', name: 'Letter by Letter', emoji: '🔤', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1200);
+    const restore = hideLabels('???');
+    await p;
+    await twistHit(this);
+    await say("The winner's name is a secret. Let's reveal it one letter at a time.", 2200);
+    const name = nm(i);
+    const chars = [...name];
+    let closed = false;
+    const how = await modal({
+      title: 'Mystery winner',
+      html: `<p style="margin:0">Guess who it is before all the letters flip.</p><div class="tiles">${chars.map((c, k) => (c === ' ' ? '<span class="tile space"></span>' : `<span class="tile hidden" data-k="${k}">${esc(c)}</span>`)).join('')}</div><button type="button" class="btn btn-sm" id="vowelBtn">Buy a vowel (costs 5% wheel trust)</button>`,
+      buttons: [{ label: 'I know who it is!', v: 'know', primary: true }],
+      mount(body, _, finish) {
+        const tiles = [...body.querySelectorAll('.tile.hidden')];
+        const flip = (t) => { if (!t.classList.contains('hidden')) return; t.classList.remove('hidden'); t.classList.add('flip'); Sound.tick(); };
+        const vb = body.querySelector('#vowelBtn');
+        if (!tiles.some((t) => /[aeiouáéíóúäöüy]/i.test(t.textContent))) vb.hidden = true;
+        vb.addEventListener('click', () => {
+          tiles.filter((t) => /[aeiouáéíóúäöüy]/i.test(t.textContent)).forEach(flip);
+          state.trust -= 5; updateStats(); Sound.cash(); vb.disabled = true; vb.textContent = 'Vowels purchased. No refunds.';
+        });
+        (async () => {
+          for (const t of shuffle(tiles.slice())) {
+            await sleep(750);
+            if (closed || modalEl.hidden) return;
+            flip(t);
+          }
+          await sleep(1200);
+          if (!closed && !modalEl.hidden) finish('auto');
+        })();
+      },
+    });
+    closed = true;
+    restore();
+    await say(how === 'know' ? 'Show-off.' : 'There it is!', 1400);
+    return { eyebrow: 'The mystery winner is', title: name, quip: how === 'know' ? 'You guessed {n} before the letters finished. The wheel suspects cheating, or friendship.' : 'Revealed one letter at a time, the way {n} would have wanted.' };
+  } },
+  { id: 'autocorrect', name: 'Autocorrect', emoji: '📱', tier: 1, async run(i) {
+    const name = nm(i);
+    const word = AUTOCORRECT[name[0]?.toLowerCase()] || 'Duck';
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1500);
+    setLabel(i, word);
+    onCleanup(() => slices[i] && setLabel(i, slices[i].name));
+    await p;
+    Sound.fanfare();
+    showResult({ eyebrow: 'The wheel has chosen', title: word, quip: `Congratulations, ${word}! You have earned this.` }, { fake: true });
+    await sleep(2000);
+    resultEl.classList.add('glitch'); await sleep(450); hideResult();
+    await twistHit(this);
+    setLabel(i, name);
+    await say('Ugh. Autocorrect.', 1500);
+    return { eyebrow: 'Autocorrected back to', title: name, quip: `The wheel typed "${name}" and its phone changed it to "${word}". The wheel has no thumbs. It is doing its best.` };
+  } },
+  { id: 'typing', name: 'The Wheel Is Typing...', emoji: '💬', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1200);
+    const restore = hideLabels('...');
+    await p;
+    await twistHit(this);
+    const T = $('#resTitle');
+    showResult({ eyebrow: 'The wheel is typing...', title: '•••', quip: '' }, { fake: true });
+    T.classList.add('typing');
+    await sleep(1300);
+    const decoy = nm(otherIndex(i, N()));
+    await typeOut(T, decoy.slice(0, Math.max(2, Math.ceil(decoy.length * 0.6))), 120);
+    await sleep(600); await backspace(T, 70);
+    $('#resQuip').textContent = 'Wait. Wrong person.';
+    await sleep(800);
+    await typeOut(T, 'hmm', 170); await sleep(700); await backspace(T, 90);
+    await typeOut(T, 'nvm', 150); await sleep(500); await backspace(T, 90);
+    $('#resQuip').textContent = 'Okay. For real this time.';
+    await sleep(700);
+    await typeOut(T, nm(i), 130);
+    T.classList.remove('typing');
+    await sleep(1100);
+    hideResult(); restore();
+    return { eyebrow: 'The wheel finally hit send', title: nm(i), quip: `The wheel almost typed "${decoy}". Then "hmm". Then "nvm". It's {n}. The wheel would like to delete this conversation.` };
+  } },
+  { id: 'update', name: 'Software Update', emoji: '💾', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1200);
+    const restore = hideLabels('Updating');
+    await p;
+    await twistHit(this);
+    await modal({
+      title: 'Wheel update required',
+      html: '<p style="margin:0" id="updText">Your wheel needs to update before it can reveal the winner.</p><div class="progress"><span id="updBar"></span></div><p class="hint" id="updPct">0%</p><p class="hint">Please do not turn off your wheel.</p>',
+      mount(body, _, finish) {
+        const steps = [[8, 'Downloading update 1 of 37...', 700], [41, 'Downloading update 2 of 37...', 700], [77, 'Installing new jokes. Removing old jokes.', 900], [99, 'Almost done...', 800], [99, 'Still 99%...', 1300], [99, 'Yep. Still 99%.', 1300], [99, 'Installing drivers for the pointer...', 1100], [99, 'Fixing bugs. There were 4. Now there are 6.', 1500], [100, 'Restarting wheel...', 1100]];
+        (async () => {
+          for (const [pct, text, ms] of steps) {
+            body.querySelector('#updBar').style.width = pct + '%';
+            body.querySelector('#updPct').textContent = pct + '%';
+            body.querySelector('#updText').textContent = text;
+            await sleep(ms);
+          }
+          finish('done');
+        })();
+      },
+    });
+    Sound.whoosh();
+    await rotTo(wheel.rotation.z - TAU, 1400, ease.inOutCubic);
+    restore();
+    await say('Wheel OS 2.0. New features: none. Bugs: several.', 2200);
+    return { eyebrow: 'Revealed after a mandatory update', title: nm(i), quip: 'The update added nothing and took 9 seconds. {n} wins, and the wheel will remind you to restart again tomorrow.' };
+  } },
+
+  /* Spicy */
+  { id: 'hold', name: 'On Hold', emoji: '☎️', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1200);
+    const restore = hideLabels('On hold');
+    await p;
+    await twistHit(this);
+    const stopMusic = Sound.hold(16);
+    await modal({
+      title: 'Winner Support Line',
+      html: '<p style="margin:0">Your winner is very important to us. Please stay on the line.</p><p class="big-line" id="holdPos">You are caller number 7</p><p class="hint" id="holdNote">Estimated wait time: 3 to 400 minutes.</p><button type="button" class="btn btn-sm" id="press0">Press 0 for a human</button>',
+      mount(body, _, finish) {
+        const pos = body.querySelector('#holdPos'), note = body.querySelector('#holdNote');
+        body.querySelector('#press0').addEventListener('click', () => { Sound.boing(); note.textContent = 'There are no humans here. Only wheels.'; });
+        const steps = [[2000, 'You are caller number 4', 'Your call may be recorded for comedy purposes.'], [2000, 'You are caller number 9', 'Sorry. Some people cut in line.'], [2200, 'You are caller number 2', 'Did you know? Wheels were invented around 3500 BC. They have been on hold ever since.'], [2000, 'You are caller number 1', 'Almost there...'], [1800, 'Connecting...', '']];
+        (async () => { for (const [ms, a, b] of steps) { await sleep(ms); pos.textContent = a; if (b) note.textContent = b; } await sleep(1200); finish('done'); })();
+      },
+    });
+    stopMusic();
+    restore();
+    return { eyebrow: 'Thank you for holding', title: nm(i), quip: 'Your winner is {n}. Please rate your experience from 1 to 10. Any number below 10 will be ignored.' };
+  } },
+  { id: 'tax', name: 'Name Tax', emoji: '🧾', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const name = nm(i);
+    const chars = [...name];
+    const keep = Math.max(1, Math.min(chars.length - 1, Math.floor(chars.length * 0.7)));
+    const taxed = chars.slice(0, keep).join('').trim();
+    Sound.cash();
+    await say('The Tax Wheel has arrived. 30% of all winnings are withheld.', 2400);
+    setLabel(i, taxed);
+    onCleanup(() => slices[i] && setLabel(i, slices[i].name));
+    await say('Including names.', 1500);
+    return { eyebrow: 'Winner, after taxes', title: taxed, quip: `30% of ${name}'s name has been withheld. Please enjoy "${taxed}". Refunds are processed in 6 to 8 business centuries.`, winner: name };
+  } },
+  { id: 'shell', name: 'Shell Game', emoji: '🥜', tier: 2, async run(i) {
+    await twistHit(this);
+    const restore = disguise();
+    await say('Shell game! Keep your eye on the winner...', 2000);
+    await spinToIndex(i, { dir: 0, turns: 0, dur: 900, easing: ease.inOutCubic });
+    await glow(i, 1800);
+    say('Shuffle shuffle shuffle!', 2600);
+    for (let k = 0; k < 6; k++) { Sound.whoosh(); await rotTo(wheel.rotation.z + (rnd() < 0.5 ? -1 : 1) * TAU * rand(0.4, 1.3), 520, ease.inOutCubic); }
+    say('Where did it go? Click the slice you think hides the winner!', 12000);
+    const guess = await pickSlice(12000);
+    if (guess >= 0) await glow(guess, 700);
+    restore();
+    await glow(i, 1200);
+    await spinToIndex(i, { turns: 1, dur: 2200 });
+    if (guess === i) return { eyebrow: 'You found the winner', title: nm(i), quip: 'Eagle eyes. You tracked {n} through the whole shuffle. The wheel is impressed and slightly scared.' };
+    if (guess < 0) return { eyebrow: 'The winner was hiding at', title: nm(i), quip: 'You never picked a slice, so the wheel just told you. It was {n}. Of course it was.' };
+    return { eyebrow: 'Wrong slice, but the winner is', title: nm(i), quip: `You picked ${nm(guess)}. Confidently. Incorrectly. It was {n}.` };
+  } },
+  { id: 'envelope', name: 'Envelope-ception', emoji: '✉️', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1200);
+    const restore = hideLabels('Sealed');
+    await p;
+    await twistHit(this);
+    const name = nm(i);
+    await modalChain([
+      { title: 'The envelope, please', html: '<div class="env">✉️</div><p style="margin:0">The winner\'s name is sealed inside this envelope.</p>', buttons: [{ label: 'Open it', v: 1, primary: true }] },
+      { title: "It's another envelope", html: '<div class="env">✉️</div><p style="margin:0">Smaller. Same energy.</p>', buttons: [{ label: 'Open that one', v: 1, primary: true }] },
+      { title: 'A sticky note', html: '<div class="env">📝</div><p style="margin:0">It says: "See envelope #4."<br>There was no envelope #3.</p>', buttons: [{ label: 'Find envelope #4', v: 1, primary: true }] },
+      { title: 'Envelope #4', html: '<div class="env">✉️</div><p style="margin:0">This one is thicker. Promising. It smells faintly of glitter.</p>', buttons: [{ label: 'Open it carefully', v: 1, primary: true }] },
+      { title: 'Finally', html: `<div class="env">🎉</div><p class="reveal-name">${esc(name)}</p>`, buttons: [{ label: 'Thank goodness', v: 1, primary: true }] },
+    ]);
+    restore();
+    return { eyebrow: 'From the fourth envelope', title: name, quip: '{n} wins. The wheel used 3 envelopes and 1 sticky note. The environment would like a word.' };
+  } },
+  { id: 'spelling', name: 'Spelling Bee', emoji: '🐝', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const name = nm(i);
+    let typed = '';
+    await modal({
+      title: 'Spelling Bee',
+      html: `<p style="margin:0">To confirm the result, please spell the winner's name.</p><p class="hint" style="margin-top:6px">The winner is <strong>${esc(name)}</strong>. Yes, it's right there. This is a test of character.</p><input class="field" id="spellIn" autocomplete="off" aria-label="Spell the winner's name">`,
+      buttons: [{ label: 'Submit spelling', v: 1, primary: true }],
+      mount(body, [btn]) {
+        const inp = body.querySelector('#spellIn');
+        inp.focus({ preventScroll: true });
+        inp.addEventListener('input', () => { typed = inp.value; });
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } });
+      },
+    });
+    const t = typed.trim();
+    let line;
+    if (!t) line = 'You submitted nothing. Minimalist. Accepted.';
+    else if (t === name) line = 'Flawless. Show-off.';
+    else if (t.toLowerCase() === name.toLowerCase()) line = 'Correct letters. Questionable capitalization. Accepted.';
+    else line = `You wrote "${t}". The judges have decided that's close enough.`;
+    t === name ? Sound.ding() : Sound.buzz();
+    await say(line, 2400);
+    return { eyebrow: 'Spelled (roughly) correctly', title: name, quip: '{n} wins the spelling bee by having the name that was being spelled.' };
+  } },
+  { id: 'rps', name: 'Rock Paper Scissors', emoji: '✂️', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const name = nm(i);
+    const moves = ['Rock', 'Paper', 'Scissors'];
+    const you = await modal({
+      title: 'Final boss: the wheel',
+      html: `<p style="margin:0"><strong>${esc(name)}</strong> must beat the wheel at Rock, Paper, Scissors to claim the prize. Choose your weapon.</p>`,
+      buttons: [{ label: '✊ Rock', v: 0 }, { label: '✋ Paper', v: 1 }, { label: '✌️ Scissors', v: 2, primary: true }],
+    });
+    await say('Rock... paper... scissors... SHOOT!', 1600);
+    if (rnd() < 0.25) {
+      setMood('evil', 2500);
+      await say('The wheel plays: WHEEL. 🎡 Wheel beats everything.', 2300);
+      await say('...but the wheel is feeling generous today.', 1900);
+    } else {
+      const w = randInt(3); const r = (you - w + 3) % 3;
+      await say(`You threw ${moves[you]}. The wheel threw ${moves[w]}.`, 1900);
+      if (r === 0) await say('A tie! The wheel declares you the winner because it wants to go home.', 2400);
+      else if (r === 1) { Sound.ding(); await say('You win! The wheel demands best of 3. You say no. Fair.', 2400); }
+      else { setMood('sad', 2500); await say('The wheel wins! But it has no hands to hold a prize. Fine.', 2400); }
+    }
+    return { eyebrow: 'Defeated the wheel (kind of)', title: name, quip: "{n} survived Rock, Paper, Scissors against a wheel. The wheel did not, because it doesn't have hands." };
+  } },
+  { id: 'potato', name: 'Hot Potato', emoji: '🥔', tier: 2, async run(i) {
+    await twistHit(this);
+    await say("HOT POTATO! Whoever is holding it when the timer hits zero... wins!", 2300);
+    const cd = $('#countdown'); cd.hidden = false;
+    const end = performance.now() + 5000; let last = -1;
+    while (performance.now() < end) {
+      const left = Math.ceil((end - performance.now()) / 1000);
+      if (left !== last) { cd.textContent = left; last = left; Sound.thunk(); }
+      await spinToIndex(randInt(N()), { dir: 0, turns: 0, dur: 280, easing: ease.inOutCubic });
+      Sound.pop();
+    }
+    await spinToIndex(i, { dir: 0, turns: 0, dur: 280, easing: ease.inOutCubic });
+    cd.textContent = '💥'; Sound.boom(); shake(0.7);
+    await sleep(1000); cd.hidden = true;
+    return { eyebrow: 'Holding the potato at zero', title: nm(i), quip: '{n} was holding the hot potato when it went off. Congratulations, and also, ouch.' };
+  } },
+  { id: 'blackout', name: 'Power Outage', emoji: '🔦', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 7, dur: 8200 });
+    await sleep(1400);
+    Sound.thunk(); setDark(1);
+    onCleanup(() => setDark(0));
+    await sleep(500);
+    await twistHit(this);
+    setBulbs('off', 8000); setMood('shock', 1200);
+    await say('Who turned off the lights?', 1800);
+    await say("I can't see anything. I'm still spinning, though.", 2100);
+    await say('Something just touched my pointer.', 1800);
+    await p;
+    await say('Found the switch!', 900);
+    for (let k = 0; k < 3; k++) { setDark(0); Sound.tick(); await sleep(90); setDark(1); await sleep(140); }
+    setDark(0); setBulbs('win', 1200);
+    return { eyebrow: 'Revealed when the lights came back', title: nm(i), quip: '{n} won in total darkness. Nobody saw it happen, which makes it extremely legitimate.' };
+  } },
+  { id: 'fifty', name: '50/50 Lifeline', emoji: '🎯', tier: 2, async run(i) {
+    await twistHit(this);
+    const n = N();
+    const drop = shuffle([...Array(n).keys()].filter((k) => k !== i)).slice(0, Math.max(1, Math.floor(n / 2)));
+    await say(`50/50 lifeline! ${drop.length === 1 ? 'One name is' : `${drop.length} names are`} about to disappear.`, 2100);
+    onCleanup(() => slices.forEach((sl) => { sl.mesh.scale.setScalar(1); sl.mesh.visible = true; }));
+    for (const k of drop) {
+      Sound.pop();
+      tween(500, (e) => { if (slices[k]) slices[k].mesh.scale.setScalar(Math.max(0.001, 1 - e)); }, ease.inQuad).then(() => { if (slices[k]) slices[k].mesh.visible = false; });
+      await sleep(Math.max(90, 900 / drop.length));
+    }
+    await sleep(700);
+    const gone = drop.map((k) => nm(k));
+    await say(drop.length + 1 === n ? 'Oh. That only left one. Well, this is awkward.' : 'Now we spin among the survivors.', 1800);
+    await spinToIndex(i, { turns: 4 });
+    return { eyebrow: 'Survived the 50/50', title: nm(i), quip: `${listNames(gone)} ${gone.length === 1 ? 'was' : 'were'} removed by the lifeline. {n} survived and won. Nobody asked the audience.` };
+  } },
+
+  /* Unhinged */
+  { id: 'kevin', name: "Who's Kevin?", emoji: '🕵️', tier: 3, async run(i) {
+    const name = nm(i);
+    const stranger = pick(STRANGERS.filter((s) => !state.names.includes(s)));
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1600);
+    setLabel(i, stranger);
+    onCleanup(() => slices[i] && setLabel(i, slices[i].name));
+    await p;
+    Sound.fanfare();
+    showResult({ eyebrow: 'The wheel has chosen', title: stranger, quip: `Congratulations, ${stranger}!` }, { fake: true });
+    await sleep(2000);
+    hideResult();
+    await twistHit(this);
+    setMood('shock', 3000);
+    await say(`Wait. Who is ${stranger}?`, 1700);
+    await say(`Does anybody here know a ${stranger}?`, 1900);
+    await say(`${stranger}, if you're watching this, please leave.`, 2200);
+    return { eyebrow: 'The winner is... nobody knows', title: stranger, quip: `${stranger} is not on the list. Nobody invited ${stranger}. ${stranger} has taken the prize and left through a window.`, foot: `(That slice used to say ${name}. If you need a real person: ${name}.)`, winner: name };
+  } },
+);
+
 const GOLDEN = { id: 'golden', name: 'Golden Spin', emoji: '✨', tier: 1, async run(i) {
   await twistHit(this);
   goldMode(); setBulbs('gold', 9000);
@@ -1948,7 +2463,9 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects([face, hub, ...slices.map((s) => s.mesh)], false);
   if (!hits.length) return;
-  if (hits[0].object === face || hits[0].object === hub) {
+  if (pickResolver && hits[0].object.userData.slice !== undefined) {
+    Sound.pop(); pickResolver(hits[0].object.userData.slice);
+  } else if (hits[0].object === face || hits[0].object === hub) {
     Sound.init(); Sound.boing(); setMood('shock', 700); shake(0.12);
     say(pick(POKE_LINES), 1800);
   } else if (!state.busy) spin();
