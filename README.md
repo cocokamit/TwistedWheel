@@ -1,6 +1,6 @@
 # Twisted Wheel
 
-A prank name picker. On screen it calls itself **Lucky Spin** and looks like an ordinary wheel: paste in names, press **SPIN**, get a winner.
+A prank name picker. On screen it calls itself **Lucky Spin** and looks like an ordinary wheel: paste in up to 100 names, press **SPIN**, get a winner.
 
 It never just picks a winner.
 
@@ -29,23 +29,23 @@ Don't open this if you're about to be the victim.
 - After a gag finishes, there's a 28% chance the result card isn't final either: the wheel creeps onto the next name, bounces back, or the arrow wanders off.
 - A 1-in-70 **Golden Spin** can show up at any time.
 
-### The gags (60, plus Golden Spin)
+### The gags (50, plus Golden Spin)
 
-**The arrow misbehaves:** Changed Its Mind (eeny-meeny around the rim), Role Reversal (the wheel refuses, the arrow spins instead), It Points at You, Two Arrows (they fight; the loser falls off), Pointer on Strike
+**Big animated ones (25):** Out of Breath (it heaves, sweats, and face-plants), Victory Lap (crowns itself and runs laps around the stage), Money Rain, Earthquake (light bulbs fall off), Liftoff (spins into orbit and crash-lands), Black Hole, Size Issues (huge, then tiny), Catch Me (it runs away; click it to catch it), Disco Fever, Hypnosis, Stadium Wave, Off the Axle, Kaboom, Cracked, Flat Tire, Wrong Axis, Upside Down, Two Arrows, Role Reversal, It Points at You, Too Close, Gravity Failure, Abducted, Pizza Time, Hot Potato
 
-**The wheel breaks:** Off the Axle (rolls off-screen and back), Kaboom (explodes and reassembles in a new order), Cracked (splits in half, the arrow falls in), Flat Tire (you have to pump it back up), Wrong Axis, Upside Down, Gravity Failure, Not Responding, Too Close
+**The arrow misbehaves:** Changed Its Mind, Pointer on Strike (plus Two Arrows, Role Reversal, It Points at You above)
 
-**Fake-outs:** Psych!, Still Moving, Bounce Back, Respectfully No, Autocorrect, Who's Kevin?, Moonwalk, Photo Finish, Time Traveler, Identity Theft, Evil Twin, Name Tax, Mirror Universe, Reverse Card, Self-Nomination, Everybody Wins, Existential Crisis
+**Fake-outs:** Psych!, Still Moving, Bounce Back, Who's Kevin?, Moonwalk, Photo Finish, Time Traveler, Identity Theft, Mirror Universe, Not Responding
 
-**Hidden names:** Letter by Letter, Envelope-ception, Shell Game, Fortune Cookie, On Hold, Software Update, The Wheel Is Typing...
+**Hidden names:** Letter by Letter, Envelope-ception, Shell Game, The Wheel Is Typing...
 
-**Questions and games:** Pop Quiz, 50 Questions (it gives up after 4), Spelling Bee, Rock Paper Scissors, Prove You're Human, Ask the Audience, Objection!, Hot Potato, Coin Toss, 50/50 Lifeline
+**Questions and games:** Pop Quiz, 50 Questions (it gives up after 4), Objection!, 50/50 Lifeline
 
-**Everything else:** Out of Breath, Hold Please, Speedrun Any%, Movie Trailer, Excessive Drumroll, Karaoke Night, Slow Motion, Won't Stop, Bribery Scandal, Pizza Time, Power Outage, Abducted
+**Everything else:** Movie Trailer, Karaoke Night, Slow Motion, Won't Stop, Power Outage
 
 Your answers to questions change the jokes, not the winner. The exception is **Objection!**: rule "Sustained" and the objector takes the win.
 
-When a gag ends with an absurd result ("The Wheel", "Nobody", "Kevin", a mirrored name), the card still says which name the arrow actually landed on.
+When a gag ends with an absurd result ("The Wheel", "Kevin", a mirrored name), the card still says which name the arrow actually landed on.
 
 ### For testing
 

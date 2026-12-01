@@ -471,6 +471,16 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .chaos-stop:f
 }
 .stage.dark::before { opacity: .9; }
 
+/* Disco and hypnosis */
+.stage.disco::before {
+  inset: -60%;
+  opacity: .42;
+  background: conic-gradient(#ff4f6d, #ffc23d, #2fd39a, #3fb8ef, #c084fc, #ff4f6d);
+  animation: discoSpin 1.6s linear infinite;
+}
+@keyframes discoSpin { to { transform: rotate(360deg); } }
+.stage.hypno canvas { filter: grayscale(1) contrast(1.6); }
+
 /* Pieces used inside twist dialogs */
 .tiles { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0 12px; }
 .tile {
@@ -736,7 +746,7 @@ textarea {
   <aside class="panel" aria-label="Controls">
     <section class="sec">
       <h2 class="sec-h">Contestants <span class="meta" id="nameCount">8 names</span></h2>
-      <label for="names" class="hint">One name per line. Up to 60.</label>
+      <label for="names" class="hint">One name per line. Up to 100.</label>
       <textarea id="names" spellcheck="false"></textarea>
       <div class="row">
         <button class="btn btn-sm" id="shuffleBtn">Shuffle</button>
@@ -970,6 +980,18 @@ const Sound = {
   dun() { [196, 185, 139].forEach((f, k) => this.tone(f, k === 2 ? 1.2 : 0.34, { type: 'sawtooth', vol: 0.12, at: k * 0.4 })); },
   ring() { for (let r = 0; r < 2; r++) for (let k = 0; k < 8; k++) { this.tone(1250, 0.05, { vol: 0.1, at: r * 0.7 + k * 0.06 }); this.tone(1560, 0.05, { vol: 0.08, at: r * 0.7 + k * 0.06 + 0.03 }); } },
   ufo() { for (let k = 0; k < 10; k++) this.tone(k % 2 ? 520 : 780, 0.22, { type: 'sine', vol: 0.1, at: k * 0.18, slideTo: k % 2 ? 780 : 520 }); },
+  disco(seconds) {
+    if (!this.ok) return () => {};
+    const bus = this.ctx.createGain(); bus.connect(this.master);
+    const beat = 0.46;
+    const bass = [110, 110, 147, 131];
+    for (let k = 0; k * beat < seconds; k++) {
+      this.tone(150, 0.18, { vol: 0.35, slideTo: 45, at: k * beat, dest: bus });
+      this.noise(0.05, { type: 'highpass', f: 7000, vol: 0.12, at: k * beat + beat / 2, dest: bus });
+      this.tone(bass[Math.floor(k / 2) % 4], beat * 0.8, { type: 'square', vol: 0.05, at: k * beat, dest: bus });
+    }
+    return () => { bus.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.05); setTimeout(() => bus.disconnect(), 500); };
+  },
   cymbal() { this.noise(1.3, { type: 'highpass', f: 6500, vol: 0.22 }); },
   boom() { this.noise(1.1, { type: 'lowpass', f: 900, f2: 60, q: 0.7, vol: 0.7 }); this.tone(90, 0.9, { vol: 0.4, slideTo: 30 }); },
   thunk() { this.tone(70, 0.25, { type: 'square', vol: 0.18, slideTo: 40 }); this.noise(0.12, { type: 'lowpass', f: 500, vol: 0.3 }); },
@@ -1048,7 +1070,7 @@ const bulbs = [];
     const a = (k / NB) * TAU;
     const m = new THREE.MeshStandardMaterial({ color: 0xfff1c9, emissive: 0xffc23d, emissiveIntensity: 1, roughness: 0.3 });
     const b = new THREE.Mesh(geo, m); b.position.set(Math.cos(a) * (R + 0.62), Math.sin(a) * (R + 0.62), DEPTH * 0.4 + 0.2);
-    wheelRoot.add(b); bulbs.push(b);
+    wheelRoot.add(b); bulbs.push(b); b.userData.home = b.position.clone();
   }
 }
 
@@ -1153,21 +1175,22 @@ function luminance(hex) {
   return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 }
 function labelTexture(text, bg, w, h) {
-  const cw = 640, ch = Math.max(56, Math.round(cw * h / w));
+  const cw = h / w < 0.06 ? 1024 : 640;
+  const ch = Math.max(20, Math.round(cw * h / w));
   const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
   const g = cv.getContext('2d');
   const font = (sz) => `${sz}px "Lilita One", "Arial Black", Impact, sans-serif`;
   const maxW = cw - 44;
-  let size = Math.min(ch * 0.74, 96);
+  let size = Math.min(ch * 0.78, 96);
   g.font = font(size);
   let t = text;
   let tw = g.measureText(t).width;
-  if (tw > maxW) { size = Math.max(size * maxW / tw, 30); g.font = font(size); }
+  if (tw > maxW) { size = Math.max(size * maxW / tw, Math.min(30, ch * 0.6)); g.font = font(size); }
   while (g.measureText(t).width > maxW && t.length > 2) t = t.slice(0, -2) + '…';
   const darkText = luminance(bg) > 0.45;
   g.textAlign = 'right'; g.textBaseline = 'middle';
   g.fillStyle = darkText ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.35)';
-  g.fillText(t, cw - 22, ch / 2 + size * 0.06 + 3);
+  if (ch > 40) g.fillText(t, cw - 22, ch / 2 + size * 0.06 + 3);
   g.fillStyle = darkText ? '#24100f' : '#fffaf0';
   g.fillText(t, cw - 22, ch / 2 + size * 0.06);
   const tex = new THREE.CanvasTexture(cv);
@@ -1295,6 +1318,7 @@ function spinToIndex(i, { turns = 5, dur = null, dir = -1, easing = ease.outQuar
 /* ---------- Bulbs ---------- */
 let bulbMode = 'idle', bulbUntil = 0;
 function setBulbs(mode, ms = 1500) { bulbMode = mode; bulbUntil = performance.now() + ms; }
+const C_TMP = new THREE.Color();
 const C_GOLD = new THREE.Color('#ffc23d'), C_RED = new THREE.Color('#ff2d4d'), C_MINT = new THREE.Color('#2fd39a'), C_SKY = new THREE.Color('#3fb8ef');
 function updateBulbs(t, spinning) {
   const mode = performance.now() < bulbUntil ? bulbMode : (spinning ? 'spin' : 'idle');
@@ -1306,6 +1330,7 @@ function updateBulbs(t, spinning) {
     else if (mode === 'spin') { on = (k + Math.floor(t * 22)) % 3 === 0; }
     else if (mode === 'sad') { on = k % 6 === 0; col = C_SKY; }
     else if (mode === 'off') { m.emissiveIntensity = 0; return; }
+    else if (mode === 'disco') { on = (k + Math.floor(t * 12)) % 2 === 0; col = C_TMP.setHSL(((k / bulbs.length) + t * 0.8) % 1, 1, 0.55); }
     else { on = (k + Math.floor(t * 5)) % 4 === 0; }
     m.emissive.copy(col); m.emissiveIntensity = on ? 2.6 : 0.18;
   });
@@ -1316,26 +1341,30 @@ const CONF_N = 600;
 const confMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.1, 0.17), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), CONF_N);
 confMesh.frustumCulled = false; scene.add(confMesh);
 const confParts = []; const dummy = new THREE.Object3D();
+const CONF_COLORS = ['#ff4f6d', '#ffc23d', '#2fd39a', '#3fb8ef', '#c084fc', '#fffaf0', '#f472b6'].map((c) => new THREE.Color(c));
 {
-  const cols = ['#ff4f6d', '#ffc23d', '#2fd39a', '#3fb8ef', '#c084fc', '#fffaf0', '#f472b6'].map((c) => new THREE.Color(c));
+  const cols = CONF_COLORS;
   for (let k = 0; k < CONF_N; k++) {
-    confParts.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), life: 0 });
+    confParts.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), life: 0, size: 1 });
     confMesh.setColorAt(k, cols[k % cols.length]);
     dummy.scale.setScalar(0); dummy.updateMatrix(); confMesh.setMatrixAt(k, dummy.matrix);
   }
   confMesh.instanceColor.needsUpdate = true;
 }
 let confCursor = 0;
-function confetti(count = 160, origin = new THREE.Vector3(0, 1.5, 2)) {
+function confetti(count = 160, origin = new THREE.Vector3(0, 1.5, 2), { colors = null, size = 1, speed = 1, up = 1 } = {}) {
   if (reducedMotion) count = Math.min(count, 40);
   for (let c = 0; c < count; c++) {
-    const q = confParts[confCursor]; confCursor = (confCursor + 1) % CONF_N;
+    const k = confCursor;
+    const q = confParts[k]; confCursor = (confCursor + 1) % CONF_N;
     q.p.copy(origin).add(new THREE.Vector3(rand(-0.5, 0.5), rand(-0.5, 0.5), rand(-0.3, 0.3)));
-    const a = rand(0, TAU), sp = rand(3, 9);
-    q.v.set(Math.cos(a) * sp * 0.8, rand(4, 11), Math.sin(a) * sp * 0.4 + 1.5);
+    const a = rand(0, TAU), sp = rand(3, 9) * speed;
+    q.v.set(Math.cos(a) * sp * 0.8, rand(4, 11) * up, Math.sin(a) * sp * 0.4 + 1.5 * speed);
     q.r.set(rand(0, TAU), rand(0, TAU), rand(0, TAU)); q.w.set(rand(-9, 9), rand(-9, 9), rand(-9, 9));
-    q.life = rand(2.6, 4.2);
+    q.life = rand(2.6, 4.2); q.size = size;
+    confMesh.setColorAt(k, colors ? colors[c % colors.length] : CONF_COLORS[k % CONF_COLORS.length]);
   }
+  confMesh.instanceColor.needsUpdate = true;
 }
 function updateConfetti(dt) {
   for (let k = 0; k < CONF_N; k++) {
@@ -1345,7 +1374,7 @@ function updateConfetti(dt) {
     q.v.y -= 9 * dt; q.v.multiplyScalar(1 - 1.4 * dt);
     q.p.addScaledVector(q.v, dt); q.r.addScaledVector(q.w, dt);
     dummy.position.copy(q.p); dummy.rotation.set(q.r.x, q.r.y, q.r.z);
-    dummy.scale.setScalar(q.life > 0 ? Math.min(1, q.life * 2) : 0);
+    dummy.scale.setScalar(q.life > 0 ? Math.min(1, q.life * 2) * q.size : 0);
     dummy.updateMatrix(); confMesh.setMatrixAt(k, dummy.matrix);
   }
   confMesh.instanceMatrix.needsUpdate = true;
@@ -1532,7 +1561,7 @@ async function gravityFail(keep) {
       sl.mesh.position.copy(v0).multiplyScalar(T).addScaledVector(down, 0.5 * 13 * T * T);
       sl.mesh.rotation.z = tz * T; sl.mesh.rotation.x = tx * T;
     }));
-    await sleep(Math.max(70, 1100 / order.length));
+    await sleep(Math.max(12, 1100 / order.length));
   }
   await Promise.all(all);
   order.forEach((k) => { slices[k].mesh.visible = false; });
@@ -1566,7 +1595,7 @@ function setDark(level) {
   slices.forEach((sl) => sl.label.material.color.setScalar(1 - level * 0.93));
   stage.classList.toggle('dark', level > 0.5);
 }
-let pickResolver = null;
+let pickResolver = null, catchAny = false;
 /** Wait for the viewer to click a slice. Resolves -1 on timeout. */
 function pickSlice(ms) {
   return new Promise((res) => {
@@ -1619,54 +1648,6 @@ const TWISTS = [
     say(pick(['Sorry. I sneezed.', 'It was the wind.', 'That was a test of your emotional stability.']), 2000);
     return { eyebrow: 'Psych! The real winner is', title: nm(real), quip: `${fake} was a winner for 1.8 seconds. Many people never get that.` };
   } },
-  { id: 'tired', name: 'Out of Breath', emoji: '😮‍💨', tier: 1, async run(i) {
-    const s = TAU / N(); const target = targetFor(i, -1, 4);
-    say(pick(SPIN_LINES));
-    await rotTo(target + s * rand(1.4, 2.4), 4300, ease.outQuart);
-    await twistHit(this);
-    setMood('sleepy', 7000);
-    await say('*wheeze* ...hold on... cardio is not my thing.', 2300);
-    await say("I skipped leg day. I don't even HAVE legs.", 2100);
-    say('Okay. One... more... push...', 2600);
-    await rotTo(target, 3300, ease.inOutCubic);
-    return { eyebrow: 'Winner, by a wheeze', title: nm(i), quip: 'The wheel needs a nap. {n} needs to act surprised.' };
-  } },
-  { id: 'phone', name: 'Hold Please', emoji: '📞', tier: 1, async run(i) {
-    say(pick(SPIN_LINES));
-    await rotTo(wheel.rotation.z - TAU * 2.4, 1500, ease.inQuad);
-    shake(0.3); Sound.ring();
-    await twistHit(this);
-    setMood('shock', 900);
-    await say('Sorry, I have to take this.', 1700);
-    await say('Hello? ...Yes. ...No, I\'m at work. ...Spinning.', 2400);
-    await say('...Love you too, Mom. Bye.', 1700);
-    say('Where were we? Oh, right.', 1600);
-    await spinToIndex(i, { turns: 3, dur: 3900 });
-    return { eyebrow: 'After a brief personal call', title: nm(i), quip: "The wheel's mom says hi, {n}. She thinks you're doing great." };
-  } },
-  { id: 'speedrun', name: 'Speedrun Any%', emoji: '⏱️', tier: 1, async run(i) {
-    await spinToIndex(i, { turns: 0, dur: 230, easing: ease.outCubic });
-    shake(0.4);
-    await twistHit(this);
-    await say('0.23 seconds. New world record. The previous holder was a much slower wheel.', 2600);
-    return { eyebrow: 'World record pick', title: nm(i), quip: '{n} was chosen before anyone could get nervous. Efficient. Cold. Beautiful.' };
-  } },
-  { id: 'declined', name: 'Respectfully, No', emoji: '🙅', tier: 1, async run(i) {
-    const j = (i + 1) % N();
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5, frac: 0.82 });
-    const first = nm(i);
-    Sound.fanfare();
-    showResult({ eyebrow: 'The wheel has chosen', title: first, quip: 'Awaiting acceptance speech...' }, { fake: true });
-    await sleep(1600);
-    await twistHit(this);
-    $('#resQuip').textContent = `${first} has declined. Direct quote: "${pick(DECLINES)}"`;
-    Sound.sad();
-    await sleep(2500); hideResult();
-    await say('Fine. Moving on to the runner-up.', 1500);
-    await spinToIndex(j, { turns: 0, dur: 1900, easing: ease.inOutCubic, frac: 0.4 });
-    return { eyebrow: 'Runner-up, by forfeit', title: nm(j), quip: `${first} said no, so it's {n}. Act like you were the first choice.` };
-  } },
   { id: 'trailer', name: 'Movie Trailer', emoji: '🎬', tier: 1, async run(i) {
     await twistHit(this);
     letterbox(true);
@@ -1678,17 +1659,6 @@ const TWISTS = [
     letterbox(false);
     return { eyebrow: 'Coming this summer', title: nm(i), quip: 'Rated PG for Pretty Good. Critics are calling {n} "a name" and "present."' };
   } },
-  { id: 'drumroll', name: 'Excessive Drumroll', emoji: '🥁', tier: 1, async run(i) {
-    const stopRoll = Sound.drumroll(16);
-    say('Drumroll, please!', 2000);
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    await say('Drumroll extended due to popular demand.', 2100);
-    await say('The drummer is asking for a raise.', 1900);
-    await say('The drummer has left the building.', 1700);
-    stopRoll(); Sound.cymbal();
-    return { eyebrow: 'After an unreasonable drumroll', title: nm(i), quip: 'The drummer has filed for overtime. {n}, you owe them a sandwich.' };
-  } },
 
   /* ---------- Spicy ---------- */
   { id: 'moonwalk', name: 'Moonwalk', emoji: '🕺', tier: 2, async run(i) {
@@ -1699,27 +1669,6 @@ const TWISTS = [
     Sound.whoosh();
     await spinToIndex(i, { dir: 1, turns: 3, dur: 4300 });
     return { eyebrow: 'Moonwalked all the way to', title: nm(i), quip: 'The wheel went backwards to pick {n}. Nobody asked it to. It just felt right.' };
-  } },
-  { id: 'bribe', name: 'Bribery Scandal', emoji: '💸', tier: 2, async run() {
-    const b = randInt(N());
-    say(pick(SPIN_LINES));
-    await rotTo(wheel.rotation.z - TAU * 3, 2600, ease.outCubic);
-    await twistHit(this);
-    Sound.cash();
-    const briber = nm(b);
-    await say(`${briber} just slipped me $${pick(['3', '5', '2.50', '7'])} and ${pick(BRIBE_ITEMS)}.`, 2600);
-    if (rnd() < 0.6) {
-      setMood('sly', 3500);
-      await say('Re-routing destiny...', 1300);
-      await spinToIndex(b, { turns: 1, dur: 2400 });
-      return { eyebrow: 'Totally legitimate winner', title: briber, quip: 'This result was not purchased. The receipt says otherwise.' };
-    }
-    setMood('evil', 3000);
-    await say('Wait... this is Monopoly money.', 1900);
-    await say(`${briber} is disqualified. For life. (Three minutes.)`, 2300);
-    const k = otherIndex(b, N());
-    await spinToIndex(k, { turns: 2, dur: 3100 });
-    return { eyebrow: 'After a bribery scandal', title: nm(k), quip: `${briber} tried to bribe the wheel with fake money. {n} wins by being honest, or by not getting caught.` };
   } },
   { id: 'swap', name: 'Identity Theft', emoji: '🥷', tier: 2, async run(i) {
     const j = otherIndex(i, N());
@@ -1753,34 +1702,6 @@ const TWISTS = [
       ruler: "The pointer is back. It will be passive-aggressive about this for weeks.",
     }[v], 2600);
     return { eyebrow: 'Pointed out, eventually', title: nm(i), quip: 'The pointer is back at work, {n}. It wants you to know this was personal.' };
-  } },
-  { id: 'captcha', name: 'Prove You\'re Human', emoji: '🤖', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    let picked = 0;
-    const tiles = shuffle(['🌭', '🦆', '🎡', '🧀', '🐸', '🛞', '🍕', '🦖', '🥔']);
-    await modal({
-      title: 'Security check',
-      html: `<p style="margin:0">Select all squares that contain <strong>a winner</strong>.</p><div class="captcha">${tiles.map((t) => `<button type="button" aria-pressed="false">${t}</button>`).join('')}</div>`,
-      buttons: [{ label: 'Verify', v: 1, primary: true }],
-      mount(body) { body.querySelectorAll('.captcha button').forEach((b) => b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); picked += on ? 1 : -1; Sound.pop(); })); },
-    });
-    await say(picked === 0 ? 'You selected nothing. Bold strategy. Accepted.' : picked === 9 ? 'You selected everything. Very thorough. Very suspicious.' : "Close enough. You're probably human.", 2300);
-    return { eyebrow: 'Selected by a verified human (probably)', title: nm(i), quip: '{n} won. The duck was also strongly considered.' };
-  } },
-  { id: 'eviltwin', name: 'Evil Twin', emoji: '🥸', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    setMood('evil', 4000); Sound.dun();
-    const name = nm(i);
-    setLabel(i, 'Evil ' + name, '#2a1206');
-    slices[i].mat.color.set('#3a1a24');
-    const keepColor = slices[i].color;
-    onCleanup(() => { if (slices[i]) { slices[i].mat.color.set(keepColor); setLabel(i, slices[i].name); } });
-    await say(`Plot twist: that wasn't ${name}. That was their EVIL TWIN.`, 2700);
-    return { eyebrow: 'The evil twin wins', title: `Evil ${name}`, quip: `The real ${name} is tied up in the basement. The evil twin will accept the prize on their behalf.`, foot: `(For practical purposes: ${name}. Probably.)`, winner: name };
   } },
   { id: 'var', name: 'Photo Finish', emoji: '📸', tier: 2, async run(i) {
     const n = N(); const j = (i + 1) % n;
@@ -1837,18 +1758,19 @@ const TWISTS = [
     await say("Hold on. I'm a pizza now.", 1900);
     await say('Whoever gets the slice with the most pepperoni wins.', 2000);
     const max = n <= 8 ? 5 : n <= 14 ? 3 : 2;
+    const fast = n > 30;
     const pepMat = new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.6 });
     for (let k = 0; k < n; k++) {
       const count = k === i ? max : randInt(max);
       for (let c = 0; c < count; c++) {
         const a = (k + rand(0.25, 0.75)) * s, r = rand(1.15, 2.6);
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 20), pepMat);
+        const pr = Math.min(0.17, 0.9 * s); const p = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr, 0.05, 20), pepMat);
         p.rotation.x = Math.PI / 2;
         p.position.set(Math.cos(a) * r, Math.sin(a) * r, 4);
         slices[k].mesh.add(p); pep.push(p);
         const z0 = 4, z1 = DEPTH + 0.07;
         tween(380, (e) => { p.position.z = z0 + (z1 - z0) * e; }, ease.outCubic).then(() => Sound.pop());
-        await sleep(55);
+        if (!fast) await sleep(55);
       }
     }
     await sleep(500);
@@ -1858,15 +1780,6 @@ const TWISTS = [
   } },
 
   /* ---------- Unhinged ---------- */
-  { id: 'selfnom', name: 'Self-Nomination', emoji: '🏆', tier: 3, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    setMood('happy', 5000);
-    await say('And the winner is...', 1300);
-    await say('ME. The wheel. I win.', 1700);
-    return { eyebrow: 'Self-nominated', title: 'The Wheel', quip: '"I\'d like to thank my axle, my bearings, and absolutely none of you."', foot: `(If you need an actual human, the pointer was on ${nm(i)}.)`, winner: nm(i) };
-  } },
   { id: 'ufo', name: 'Abducted', emoji: '👽', tier: 3, async run(i) {
     const target = targetFor(i, -1, 9);
     const spinning = rotTo(target, 8200, ease.outCubic);
@@ -1910,37 +1823,6 @@ const TWISTS = [
     await gravityFail(i);
     await say('Last slice standing!', 1500);
     return { eyebrow: 'Last slice standing', title: nm(i), quip: 'Everyone else fell off the wheel. {n} wins by structural integrity.' };
-  } },
-  { id: 'oprah', name: 'Everybody Wins', emoji: '🎁', tier: 3, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    setMood('happy', 5000);
-    say('You get a win! And YOU get a win! EVERYBODY GETS A WIN!', 3000);
-    for (let k = 0; k < 4; k++) { confetti(160, new THREE.Vector3(rand(-3, 3), rand(-1, 2), 2)); Sound.pop(); await sleep(350); }
-    await sleep(1200);
-    const list = slices.map((s) => s.name);
-    const shown = list.length > 5 ? `${list.slice(0, 4).join(', ')} and ${list.length - 4} others` : list.join(', ');
-    return { eyebrow: 'Everybody wins', title: 'Everyone!', quip: `${shown}: all winners. Participation trophies are in the mail.`, foot: `(The pointer quietly landed on ${nm(i)}.)`, winner: nm(i) };
-  } },
-  { id: 'crisis', name: 'Existential Crisis', emoji: '🫠', tier: 3, async run(i) {
-    say(pick(SPIN_LINES));
-    await rotTo(wheel.rotation.z - TAU * 2.2, 2600, ease.outCubic);
-    await twistHit(this);
-    setMood('sad', 9000); setBulbs('sad', 8000);
-    await say('Wait. Why do I spin?', 1800);
-    await say('What IS winning, really?', 1800);
-    await say('Are we not all just... going in circles?', 2300);
-    Sound.sad();
-    await spinToIndex(i, { turns: 0, dur: 3200, easing: ease.inOutCubic });
-    return { eyebrow: 'Existential crisis', title: 'Nobody', quip: 'The wheel has gone to therapy. Winning is a social construct.', foot: `(Before the breakdown, it was pointing at ${nm(i)}.)`, winner: nm(i), sad: true };
-  } },
-  { id: 'uno', name: 'Reverse Card', emoji: '🔄', tier: 3, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    await say('UNO REVERSE!', 1500);
-    return { eyebrow: 'Reverse card played', title: `Everyone except ${nm(i)}`, quip: "The wheel picked {n} as the only person who DIDN'T win. It builds character.", winner: nm(i), sad: true };
   } },
 ];
 /* ---------- Season 2: more twists ---------- */
@@ -2020,24 +1902,6 @@ TWISTS.push(
     await say(how === 'know' ? 'Show-off.' : 'There it is!', 1400);
     return { eyebrow: 'The mystery winner is', title: name, quip: how === 'know' ? 'You guessed {n} before the letters finished. The wheel suspects cheating, or friendship.' : 'Revealed one letter at a time, the way {n} would have wanted.' };
   } },
-  { id: 'autocorrect', name: 'Autocorrect', emoji: '📱', tier: 1, async run(i) {
-    const name = nm(i);
-    const word = AUTOCORRECT[name[0]?.toLowerCase()] || 'Duck';
-    say(pick(SPIN_LINES));
-    const p = spinToIndex(i, { turns: 5 });
-    await sleep(1500);
-    setLabel(i, word);
-    onCleanup(() => slices[i] && setLabel(i, slices[i].name));
-    await p;
-    Sound.fanfare();
-    showResult({ eyebrow: 'The wheel has chosen', title: word, quip: `Congratulations, ${word}! You have earned this.` }, { fake: true });
-    await sleep(2000);
-    resultEl.classList.add('glitch'); await sleep(450); hideResult();
-    await twistHit(this);
-    setLabel(i, name);
-    await say('Ugh. Autocorrect.', 1500);
-    return { eyebrow: 'Autocorrected back to', title: name, quip: `The wheel typed "${name}" and its phone changed it to "${word}". The wheel has no thumbs. It is doing its best.` };
-  } },
   { id: 'typing', name: 'The Wheel Is Typing...', emoji: '💬', tier: 1, async run(i) {
     say(pick(SPIN_LINES));
     const p = spinToIndex(i, { turns: 5 });
@@ -2064,74 +1928,8 @@ TWISTS.push(
     hideResult(); restore();
     return { eyebrow: 'The wheel finally hit send', title: nm(i), quip: `The wheel almost typed "${decoy}". Then "hmm". Then "nvm". It's {n}. The wheel would like to delete this conversation.` };
   } },
-  { id: 'update', name: 'Software Update', emoji: '💾', tier: 1, async run(i) {
-    say(pick(SPIN_LINES));
-    const p = spinToIndex(i, { turns: 5 });
-    await sleep(1200);
-    const restore = hideLabels('Updating');
-    await p;
-    await twistHit(this);
-    await modal({
-      title: 'Wheel update required',
-      html: '<p style="margin:0" id="updText">Your wheel needs to update before it can reveal the winner.</p><div class="progress"><span id="updBar"></span></div><p class="hint" id="updPct">0%</p><p class="hint">Please do not turn off your wheel.</p>',
-      mount(body, _, finish) {
-        const steps = [[8, 'Downloading update 1 of 37...', 700], [41, 'Downloading update 2 of 37...', 700], [77, 'Installing new jokes. Removing old jokes.', 900], [99, 'Almost done...', 800], [99, 'Still 99%...', 1300], [99, 'Yep. Still 99%.', 1300], [99, 'Installing drivers for the pointer...', 1100], [99, 'Fixing bugs. There were 4. Now there are 6.', 1500], [100, 'Restarting wheel...', 1100]];
-        (async () => {
-          for (const [pct, text, ms] of steps) {
-            body.querySelector('#updBar').style.width = pct + '%';
-            body.querySelector('#updPct').textContent = pct + '%';
-            body.querySelector('#updText').textContent = text;
-            await sleep(ms);
-          }
-          finish('done');
-        })();
-      },
-    });
-    Sound.whoosh();
-    await rotTo(wheel.rotation.z - TAU, 1400, ease.inOutCubic);
-    restore();
-    await say('Wheel OS 2.0. New features: none. Bugs: several.', 2200);
-    return { eyebrow: 'Revealed after a mandatory update', title: nm(i), quip: 'The update added nothing and took 9 seconds. {n} wins, and the wheel will remind you to restart again tomorrow.' };
-  } },
 
   /* Spicy */
-  { id: 'hold', name: 'On Hold', emoji: '☎️', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    const p = spinToIndex(i, { turns: 5 });
-    await sleep(1200);
-    const restore = hideLabels('On hold');
-    await p;
-    await twistHit(this);
-    const stopMusic = Sound.hold(16);
-    await modal({
-      title: 'Winner Support Line',
-      html: '<p style="margin:0">Your winner is very important to us. Please stay on the line.</p><p class="big-line" id="holdPos">You are caller number 7</p><p class="hint" id="holdNote">Estimated wait time: 3 to 400 minutes.</p><button type="button" class="btn btn-sm" id="press0">Press 0 for a human</button>',
-      mount(body, _, finish) {
-        const pos = body.querySelector('#holdPos'), note = body.querySelector('#holdNote');
-        body.querySelector('#press0').addEventListener('click', () => { Sound.boing(); note.textContent = 'There are no humans here. Only wheels.'; });
-        const steps = [[2000, 'You are caller number 4', 'Your call may be recorded for comedy purposes.'], [2000, 'You are caller number 9', 'Sorry. Some people cut in line.'], [2200, 'You are caller number 2', 'Did you know? Wheels were invented around 3500 BC. They have been on hold ever since.'], [2000, 'You are caller number 1', 'Almost there...'], [1800, 'Connecting...', '']];
-        (async () => { for (const [ms, a, b] of steps) { await sleep(ms); pos.textContent = a; if (b) note.textContent = b; } await sleep(1200); finish('done'); })();
-      },
-    });
-    stopMusic();
-    restore();
-    return { eyebrow: 'Thank you for holding', title: nm(i), quip: 'Your winner is {n}. Please rate your experience from 1 to 10. Any number below 10 will be ignored.' };
-  } },
-  { id: 'tax', name: 'Name Tax', emoji: '🧾', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    const name = nm(i);
-    const chars = [...name];
-    const keep = Math.max(1, Math.min(chars.length - 1, Math.floor(chars.length * 0.7)));
-    const taxed = chars.slice(0, keep).join('').trim();
-    Sound.cash();
-    await say('The Tax Wheel has arrived. 30% of all winnings are withheld.', 2400);
-    setLabel(i, taxed);
-    onCleanup(() => slices[i] && setLabel(i, slices[i].name));
-    await say('Including names.', 1500);
-    return { eyebrow: 'Winner, after taxes', title: taxed, quip: `30% of ${name}'s name has been withheld. Please enjoy "${taxed}". Refunds are processed in 6 to 8 business centuries.`, winner: name };
-  } },
   { id: 'shell', name: 'Shell Game', emoji: '🥜', tier: 2, async run(i) {
     await twistHit(this);
     const restore = disguise();
@@ -2167,58 +1965,6 @@ TWISTS.push(
     ]);
     restore();
     return { eyebrow: 'From the fourth envelope', title: name, quip: '{n} wins. The wheel used 3 envelopes and 1 sticky note. The environment would like a word.' };
-  } },
-  { id: 'spelling', name: 'Spelling Bee', emoji: '🐝', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    const name = nm(i);
-    let typed = '';
-    await modal({
-      title: 'Spelling Bee',
-      html: `<p style="margin:0">To confirm the result, please spell the winner's name.</p><p class="hint" style="margin-top:6px">The winner is <strong>${esc(name)}</strong>. Yes, it's right there. This is a test of character.</p><input class="field" id="spellIn" autocomplete="off" aria-label="Spell the winner's name">`,
-      buttons: [{ label: 'Submit spelling', v: 1, primary: true }],
-      mount(body, [btn]) {
-        const inp = body.querySelector('#spellIn');
-        inp.focus({ preventScroll: true });
-        inp.addEventListener('input', () => { typed = inp.value; });
-        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } });
-      },
-    });
-    const t = typed.trim();
-    let line;
-    if (!t) line = 'You submitted nothing. Minimalist. Accepted.';
-    else if (t === name) line = 'Flawless. Show-off.';
-    else if (t.toLowerCase() === name.toLowerCase()) line = 'Correct letters. Questionable capitalization. Accepted.';
-    else line = `You wrote "${t}". The judges have decided that's close enough.`;
-    t === name ? Sound.ding() : Sound.buzz();
-    await say(line, 2400);
-    return { eyebrow: 'Spelled (roughly) correctly', title: name, quip: '{n} wins the spelling bee by having the name that was being spelled.' };
-  } },
-  { id: 'rps', name: 'Rock Paper Scissors', emoji: '✂️', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    const name = nm(i);
-    const moves = ['Rock', 'Paper', 'Scissors'];
-    const you = await modal({
-      title: 'Final boss: the wheel',
-      html: `<p style="margin:0"><strong>${esc(name)}</strong> must beat the wheel at Rock, Paper, Scissors to claim the prize. Choose your weapon.</p>`,
-      buttons: [{ label: '✊ Rock', v: 0 }, { label: '✋ Paper', v: 1 }, { label: '✌️ Scissors', v: 2, primary: true }],
-    });
-    await say('Rock... paper... scissors... SHOOT!', 1600);
-    if (rnd() < 0.25) {
-      setMood('evil', 2500);
-      await say('The wheel plays: WHEEL. 🎡 Wheel beats everything.', 2300);
-      await say('...but the wheel is feeling generous today.', 1900);
-    } else {
-      const w = randInt(3); const r = (you - w + 3) % 3;
-      await say(`You threw ${moves[you]}. The wheel threw ${moves[w]}.`, 1900);
-      if (r === 0) await say('A tie! The wheel declares you the winner because it wants to go home.', 2400);
-      else if (r === 1) { Sound.ding(); await say('You win! The wheel demands best of 3. You say no. Fair.', 2400); }
-      else { setMood('sad', 2500); await say('The wheel wins! But it has no hands to hold a prize. Fine.', 2400); }
-    }
-    return { eyebrow: 'Defeated the wheel (kind of)', title: name, quip: "{n} survived Rock, Paper, Scissors against a wheel. The wheel did not, because it doesn't have hands." };
   } },
   { id: 'potato', name: 'Hot Potato', emoji: '🥔', tier: 2, async run(i) {
     await twistHit(this);
@@ -2306,40 +2052,6 @@ function dimOthers(keep) {
 }
 TWISTS.push(
   /* Mild */
-  { id: 'fortune', name: 'Fortune Cookie', emoji: '🥠', tier: 1, async run(i) {
-    say(pick(SPIN_LINES));
-    const p = spinToIndex(i, { turns: 5 });
-    await sleep(1200);
-    const restore = hideLabels('???');
-    await p;
-    await twistHit(this);
-    const name = nm(i);
-    const nums = shuffle([...Array(60).keys()].map((k) => k + 1)).slice(0, 4).sort((a, b) => a - b).join(', ');
-    await modalChain([
-      { title: 'A fortune cookie appears', html: '<div class="env">🥠</div><p style="margin:0">The wheel has baked the winner\'s name into a fortune cookie. Do not ask how.</p>', buttons: [{ label: 'Crack it open', v: 1, primary: true }] },
-      { title: 'Your fortune', html: `<p class="q">"${esc(pick(FORTUNES))}"</p><p style="margin:6px 0 0">On the back, in tiny letters:</p><p class="reveal-name">${esc(name)}</p><p class="hint">Lucky numbers: ${nums}</p>`, buttons: [{ label: 'Eat the cookie', v: 1, primary: true }] },
-    ]);
-    restore();
-    Sound.pop();
-    return { eyebrow: 'As foretold by a cookie', title: name, quip: '{n} was destined to win. The cookie has been eaten. The evidence is gone.' };
-  } },
-  { id: 'coin', name: 'Coin Toss', emoji: '🪙', tier: 1, async run(i) {
-    const j = otherIndex(i, N());
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 4 });
-    await twistHit(this);
-    const restore = dimOthers([i, j]);
-    await say(`It's down to two finalists: ${nm(i)} and ${nm(j)}. Let's settle this with a coin toss!`, 2600);
-    const cd = $('#countdown'); cd.textContent = '🪙'; cd.classList.add('coin'); cd.hidden = false;
-    for (let k = 0; k < 6; k++) { Sound.tick(); await sleep(250); }
-    cd.classList.remove('coin'); Sound.thunk();
-    await say('It landed... on its EDGE.', 1800);
-    await say('The odds of that are 1 in 6,000. The wheel will decide instead.', 2300);
-    cd.hidden = true;
-    restore();
-    await spinToIndex(i, { turns: 2, dur: 3000 });
-    return { eyebrow: 'After a coin landed on its edge', title: nm(i), quip: `${nm(j)} was in the final two. The coin is now worth a fortune to collectors. {n} wins the actual thing.` };
-  } },
 
   /* Spicy */
   { id: 'slowmo', name: 'Slow Motion', emoji: '🐌', tier: 2, async run(i) {
@@ -2391,24 +2103,6 @@ TWISTS.push(
     }
     await say(`Overruled! ${obj}, please sit down.`, 2000);
     return { eyebrow: 'Upheld in court', title: winner, quip: `${obj}'s objection was overruled. {n} wins, and is now legally a winner in the eyes of the wheel.` };
-  } },
-  { id: 'audience', name: 'Ask the Audience', emoji: '📊', tier: 2, async run(i) {
-    say(pick(SPIN_LINES));
-    await spinToIndex(i, { turns: 5 });
-    await twistHit(this);
-    const others = shuffle([...Array(N()).keys()].filter((k) => k !== i)).slice(0, 2);
-    const raw = [{ label: 'A sandwich', pct: 38 + randInt(8), lead: true }, { label: nm(i), pct: 24 + randInt(8) }, ...others.map((k) => ({ label: nm(k), pct: 4 + randInt(10) }))];
-    const sum = raw.reduce((a, r) => a + r.pct, 0);
-    raw.forEach((r) => { r.pct = Math.round((r.pct / sum) * 100); });
-    await modal({
-      title: 'Ask the audience',
-      html: `<p style="margin:0">The studio audience has voted on who should win.</p><div class="bars">${raw.map((r) => `<div class="barrow${r.lead ? ' lead' : ''}"><span>${esc(r.label)}</span><div class="bar"><i data-w="${r.pct}"></i></div><b>${r.pct}%</b></div>`).join('')}</div>`,
-      buttons: [{ label: 'Accept the results', v: 1, primary: true }],
-      mount(body) { setTimeout(() => body.querySelectorAll('.bar i').forEach((el) => { el.style.width = el.dataset.w + '%'; }), 60); },
-    });
-    await say('The sandwich is not eligible. It is a sandwich.', 2100);
-    await say(`Second place takes it: ${nm(i)}.`, 1600);
-    return { eyebrow: 'Runner-up to a sandwich', title: nm(i), quip: '{n} lost the audience vote to a sandwich and won anyway. The sandwich has been eaten in protest.' };
   } },
 
   /* Unhinged */
@@ -2716,6 +2410,315 @@ TWISTS.push(
   } },
 );
 
+/* ---------- Season 5: big, loud, exaggerated ---------- */
+const CASH = ['#2fa84f', '#3cc864', '#1f7a3a', '#9be3a4'].map((c) => new THREE.Color(c));
+let crownObj = null;
+function crown() {
+  if (crownObj) return crownObj;
+  const g = new THREE.Group();
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffc23d, metalness: 0.95, roughness: 0.2, emissive: 0x7a4a00, emissiveIntensity: 0.4 });
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 0.95, 0.55, 40, 1, true), gold); g.add(band);
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * TAU;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.7, 12), gold);
+    spike.position.set(Math.cos(a) * 1.0, 0.55, Math.sin(a) * 1.0); g.add(spike);
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), new THREE.MeshStandardMaterial({ color: k % 2 ? 0xff4f6d : 0x3fb8ef, emissive: k % 2 ? 0xff4f6d : 0x3fb8ef, emissiveIntensity: 0.8 }));
+    gem.position.set(Math.cos(a) * 1.08, 0.05, Math.sin(a) * 1.08); g.add(gem);
+  }
+  g.rotation.x = 0.25; g.visible = false; wheelRoot.add(g);
+  crownObj = g; return g;
+}
+let holeObj = null;
+function blackHole() {
+  if (holeObj) return holeObj;
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.95, 40, 24), new THREE.MeshBasicMaterial({ color: 0x000000 })));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.16, 16, 80), new THREE.MeshBasicMaterial({ color: 0xff7a1a, toneMapped: false }));
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.08, 12, 80), new THREE.MeshBasicMaterial({ color: 0x8b3dff, toneMapped: false }));
+  g.add(ring, ring2); g.userData.rings = [ring, ring2];
+  g.position.z = DEPTH + 0.9; g.visible = false; wheelRoot.add(g);
+  holeObj = g; return g;
+}
+function resetSliceTransforms() { slices.forEach((sl) => { sl.mesh.position.set(0, 0, 0); sl.mesh.rotation.set(0, 0, 0); sl.mesh.scale.setScalar(1); sl.mesh.visible = true; }); }
+
+TWISTS.push(
+  { id: 'tired', name: 'Out of Breath', emoji: '😮‍💨', tier: 1, async run(i) {
+    const s = TAU / N(); const target = targetFor(i, -1, 4);
+    say(pick(SPIN_LINES));
+    await rotTo(target + s * rand(1.4, 2.4), 4300, ease.outQuart);
+    await twistHit(this);
+    setMood('sleepy', 12000);
+    onCleanup(() => { wheelRoot.scale.setScalar(1); wheelRoot.rotation.x = 0; wheelRoot.position.set(0, 0, 0); });
+    say('*HUFF* ... *PUFF* ... hold on ...', 4000);
+    const sweat = setInterval(() => confetti(14, new THREE.Vector3(rand(-2.5, 2.5), R + 0.5, 1.5), { colors: [C_SKY], size: 1.6, speed: 0.4, up: 0.3 }), 300);
+    await tween(4000, (_, t) => { const k = 1 + Math.sin(t * Math.PI * 12) * 0.08; wheelRoot.scale.set(k, 2 - k, 1); if (Math.floor(t * 12) !== Math.floor((t - 0.02) * 12)) Sound.tone(t % 0.17 < 0.08 ? 180 : 140, 0.3, { type: 'sawtooth', vol: 0.05 }); });
+    clearInterval(sweat);
+    wheelRoot.scale.setScalar(1);
+    Sound.thunk(); shake(0.5);
+    await tween(800, (e) => { wheelRoot.rotation.x = 1.25 * e; wheelRoot.position.y = -1.6 * e; }, ease.outBounce);
+    await say('...I need a minute.', 2000);
+    await say('*wheeze*', 1200);
+    await tween(900, (e) => { wheelRoot.rotation.x = 1.25 * (1 - e); wheelRoot.position.y = -1.6 * (1 - e); }, ease.outBack);
+    wheelRoot.rotation.x = 0; wheelRoot.position.y = 0;
+    say('Okay. One... more... push...', 3000);
+    await rotTo(target, 3200, ease.inOutCubic);
+    return { eyebrow: 'Winner, by a wheeze', title: nm(i), quip: 'The wheel collapsed from exhaustion, got back up, and crawled the last inch to {n}. Somebody get it a towel.' };
+  } },
+  { id: 'selfnom', name: 'Victory Lap', emoji: '👑', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    setMood('happy', 14000);
+    const c = crown(); c.visible = true; c.position.set(0, 14, DEPTH);
+    onCleanup(() => { c.visible = false; wheelRoot.position.set(0, 0, 0); cam.pull = 1; });
+    await say('And the winner is...', 1300);
+    Sound.whoosh();
+    await tween(900, (e) => { c.position.y = 14 - (14 - (R + 1.55)) * e; }, ease.outBounce);
+    Sound.fanfare(); confetti(200, new THREE.Vector3(0, R + 1.5, 1.5));
+    await say('ME!! THE WHEEL!!', 1500);
+    say('VICTORY LAP!', 4500);
+    tween(800, (e) => { cam.pull = 1 + 0.7 * e; }, ease.inOutCubic);
+    const r0 = wheel.rotation.z;
+    await tween(4600, (e) => {
+      const a = e * TAU * 2;
+      wheelRoot.position.set(Math.sin(a) * 6.5, Math.abs(Math.sin(a * 2)) * 0.8, (1 - Math.cos(a)) * -2.5);
+      wheel.rotation.z = r0 - e * TAU * 4;
+      if (rnd() < 0.05) confetti(20, new THREE.Vector3(wheelRoot.position.x, 2, 1.5));
+    }, ease.inOutCubic);
+    wheelRoot.position.set(0, 0, 0); wheel.rotation.z = r0; lastBoundary = boundaryIndex();
+    await tween(800, (e) => { cam.pull = 1.7 - 0.7 * e; }, ease.inOutCubic);
+    return { eyebrow: 'Self-crowned champion', title: 'The Wheel', quip: '"I would like to thank my axle, my bearings, and absolutely none of you."', foot: `(If you need an actual human, the arrow was on ${nm(i)}.)`, winner: nm(i) };
+  } },
+  { id: 'bribe', name: 'Money Rain', emoji: '💸', tier: 2, async run() {
+    const b = randInt(N()); const briber = nm(b);
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 3, 2600, ease.outCubic);
+    await twistHit(this);
+    say(`${briber} is MAKING IT RAIN!`, 3000);
+    for (let k = 0; k < 7; k++) { confetti(80, new THREE.Vector3(rand(-6, 6), 9, rand(0, 2)), { colors: CASH, size: 2.4, speed: 0.35, up: -0.1 }); Sound.cash(); await sleep(280); }
+    glow(b, 2200);
+    if (rnd() < 0.6) {
+      setMood('sly', 4000);
+      await say('...I can be bought. Re-routing destiny.', 1800);
+      await spinToIndex(b, { turns: 1, dur: 2400 });
+      return { eyebrow: 'Totally legitimate winner', title: briber, quip: '{n} showered the wheel in cash and won. The receipt has been eaten.' };
+    }
+    setMood('evil', 3000);
+    await say('Wait... this is MONOPOLY money.', 1900);
+    shake(0.4); Sound.buzz();
+    await say(`${briber} is disqualified. For life. (Three minutes.)`, 2300);
+    const k = otherIndex(b, N());
+    await spinToIndex(k, { turns: 2, dur: 3100 });
+    return { eyebrow: 'After a bribery scandal', title: nm(k), quip: `${briber} tried to bribe the wheel with fake money. {n} wins by being honest, or by not getting caught.` };
+  } },
+  { id: 'earthquake', name: 'Earthquake', emoji: '🌋', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 6, dur: 7200 });
+    await sleep(1200);
+    Sound.boom();
+    await twistHit(this);
+    setMood('shock', 7000);
+    const fallers = shuffle(bulbs.slice()).slice(0, 16);
+    onCleanup(() => { bulbs.forEach((bl) => { bl.position.copy(bl.userData.home); bl.visible = true; }); wheelRoot.position.set(0, 0, 0); rootFlip = 0; });
+    say('EARTHQUAKE!!', 2000);
+    let next = 0;
+    const quake = tween(4300, (_, t) => {
+      const a = Math.sin(t * Math.PI);
+      wheelRoot.position.set((rnd() - 0.5) * 0.9 * a, (rnd() - 0.5) * 0.7 * a, 0);
+      rootFlip = (rnd() - 0.5) * 0.25 * a;
+      shake(0.5 * a);
+      if (t > next && fallers.length) {
+        next = t + 0.06;
+        const bl = fallers.pop(); const h = bl.position.clone(); const vx = rand(-2, 2);
+        Sound.pop();
+        tween(1200, (_, u) => { bl.position.set(h.x + vx * u, h.y - 14 * u * u, h.z + u); }).then(() => { bl.visible = false; });
+      }
+    });
+    await say('HOLD ON TO YOUR NAMES!', 2000);
+    await quake;
+    wheelRoot.position.set(0, 0, 0); rootFlip = 0;
+    await p;
+    await say('Is everyone okay? I lost a few light bulbs.', 2200);
+    return { eyebrow: 'Survived the earthquake', title: nm(i), quip: 'A 9.0 on the Wheel-ter scale. {n} won. The light bulbs did not make it.' };
+  } },
+  { id: 'liftoff', name: 'Liftoff', emoji: '🚀', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 4, 2200, ease.inQuad);
+    await twistHit(this);
+    setMood('shock', 9000);
+    onCleanup(() => { wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1); cam.pull = 1; freeSpin = 0; });
+    freeSpin = 26;
+    Sound.noise(2.6, { type: 'lowpass', f: 300, f2: 1600, vol: 0.5 });
+    say('I am spinning TOO FAST. I am... I am...', 2200);
+    tween(800, (e) => { cam.pull = 1 + 0.8 * e; }, ease.inOutCubic);
+    await tween(900, (_, t) => { wheelRoot.position.y = Math.sin(t * 50) * 0.08; });
+    await tween(2000, (e) => { wheelRoot.position.y = 16 * e * e; }, ease.linear);
+    for (let k = 0; k < 4; k++) confetti(40, new THREE.Vector3(rand(-1, 1), rand(-3, 0), 1), { colors: [C_GOLD, C_RED], speed: 0.6, up: -0.4 });
+    await say('...in orbit. Hello, satellites.', 2000);
+    await sleep(900);
+    freeSpin = 0;
+    const r0 = wheel.rotation.z; const target = targetFor(i, -1, 3);
+    Sound.whoosh();
+    await tween(1300, (e) => { wheelRoot.position.y = 16 * (1 - e); wheel.rotation.z = r0 + (target - r0) * e; }, ease.inQuad);
+    wheelRoot.position.y = 0; wheel.rotation.z = target; lastBoundary = boundaryIndex();
+    Sound.boom(); shake(1); confetti(120, new THREE.Vector3(0, -R, 1.5), { colors: [new THREE.Color('#8a6a55'), new THREE.Color('#c9a27e')], size: 1.4, speed: 1.4, up: 0.5 });
+    await tween(700, (e) => { const k = 0.7 + 0.3 * e; wheelRoot.scale.set(2 - k, k, 1); }, ease.outElastic);
+    wheelRoot.scale.setScalar(1);
+    tween(800, (e) => { cam.pull = 1.8 - 0.8 * e; }, ease.inOutCubic);
+    await say('Nailed the landing.', 1500);
+    return { eyebrow: 'Back from orbit', title: nm(i), quip: 'The wheel spun so fast it left the atmosphere, came back down, and landed on {n}. NASA has questions.' };
+  } },
+  { id: 'blackhole', name: 'Black Hole', emoji: '🕳️', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const bh = blackHole(); bh.visible = true; bh.scale.setScalar(0.001);
+    onCleanup(() => { bh.visible = false; resetSliceTransforms(); });
+    Sound.tone(80, 2.5, { type: 'sawtooth', vol: 0.15, slideTo: 30 });
+    await tween(800, (e) => { bh.scale.setScalar(Math.max(0.001, e)); bh.userData.rings.forEach((r, k) => { r.rotation.z += 0.2 * (k ? -1 : 1); }); }, ease.outBack);
+    setMood('shock', 6000);
+    await say('Uh oh. I think I made a black hole.', 1800);
+    const others = shuffle(slices.map((_, k) => k).filter((k) => k !== i));
+    const all = [];
+    for (const k of others) {
+      const m = slices[k].mesh;
+      all.push(tween(900, (e) => { m.scale.setScalar(Math.max(0.001, 1 - e)); m.rotation.z = e * 5; m.position.z = e * 1.2; bh.userData.rings.forEach((r, q) => { r.rotation.z += 0.05 * (q ? -1 : 1); }); }, ease.inQuad).then(() => { m.visible = false; }));
+      if (k % 3 === 0) Sound.whoosh();
+      await sleep(Math.max(10, 1500 / others.length));
+    }
+    await Promise.all(all);
+    await say(`Everyone got sucked in. Except ${nm(i)}.`, 2000);
+    Sound.boom(); shake(0.6);
+    await tween(500, (e) => { bh.scale.setScalar(Math.max(0.001, 1 - e)); }, ease.inQuad);
+    bh.visible = false;
+    for (const k of others) {
+      const m = slices[k].mesh; m.visible = true;
+      tween(600, (e) => { m.scale.setScalar(Math.max(0.001, e)); m.rotation.z = 5 * (1 - e); m.position.z = 1.2 * (1 - e); }, ease.outBack).then(() => { m.rotation.set(0, 0, 0); m.position.set(0, 0, 0); m.scale.setScalar(1); });
+    }
+    await sleep(700);
+    resetSliceTransforms();
+    await say('...and spat back out. Sorry about that.', 1800);
+    return { eyebrow: 'Sole survivor of the black hole', title: nm(i), quip: 'Everyone else got sucked into a black hole for about two seconds. {n} stayed put and won. Space is weird.' };
+  } },
+  { id: 'grow', name: 'Size Issues', emoji: '📏', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    onCleanup(() => wheelRoot.scale.setScalar(1));
+    Sound.tone(110, 1, { type: 'sawtooth', vol: 0.2, slideTo: 55 });
+    await tween(1000, (e) => wheelRoot.scale.setScalar(1 + 1.7 * e), ease.outBack);
+    shake(0.5);
+    await say('I HAVE BEEN WORKING OUT.', 1800);
+    Sound.tone(500, 0.7, { vol: 0.2, slideTo: 2400 });
+    await tween(700, (e) => wheelRoot.scale.setScalar(2.7 - 2.55 * e), ease.inQuad);
+    await say('...help. I am very small now.', 2000);
+    await say('(tiny voice) the winner is...', 1600);
+    Sound.boing();
+    await tween(1100, (e) => wheelRoot.scale.setScalar(0.15 + 0.85 * e), ease.outElastic);
+    wheelRoot.scale.setScalar(1);
+    return { eyebrow: 'Picked at three different sizes', title: nm(i), quip: 'The wheel got huge, then tiny, then normal. {n} won at all three sizes, which is very rare.' };
+  } },
+  { id: 'catchme', name: 'Catch Me', emoji: '🏃', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 4 });
+    await twistHit(this);
+    setMood('sly', 16000);
+    onCleanup(() => { wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1); rootFlip = 0; cam.pull = 1; });
+    tween(700, (e) => { cam.pull = 1 + 0.35 * e; wheelRoot.scale.setScalar(1 - 0.35 * e); }, ease.inOutCubic);
+    say('Want the result? CATCH ME FIRST! Click the wheel!', 3500);
+    let outcome = null;
+    catchAny = true; onCleanup(() => { catchAny = false; });
+    pickSlice(15000).then((k) => { outcome = k >= 0 ? 'caught' : 'escaped'; });
+    while (!outcome) {
+      const x0 = wheelRoot.position.x, y0 = wheelRoot.position.y, f0 = rootFlip;
+      const x1 = rand(-5, 5), y1 = rand(-2.2, 2.2);
+      const f1 = f0 - (x1 - x0) / (R * 0.65);
+      Sound.tone(rand(500, 900), 0.12, { vol: 0.08, slideTo: rand(900, 1400) });
+      await tween(rand(450, 700), (e) => { wheelRoot.position.set(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e + Math.sin(e * Math.PI) * 0.8, 0); rootFlip = f0 + (f1 - f0) * e; }, ease.inOutCubic);
+    }
+    catchAny = false;
+    const x0 = wheelRoot.position.x, y0 = wheelRoot.position.y, f0 = rootFlip, f1 = Math.round(f0 / TAU) * TAU;
+    if (outcome === 'caught') { Sound.ding(); shake(0.3); await say('NOOO! You got me.', 1600); }
+    else await say('Too slow! Fine, I will just come back.', 2000);
+    await tween(1000, (e) => { wheelRoot.position.set(x0 * (1 - e), y0 * (1 - e), 0); rootFlip = f0 + (f1 - f0) * e; cam.pull = 1.35 - 0.35 * e; wheelRoot.scale.setScalar(0.65 + 0.35 * e); }, ease.inOutCubic);
+    rootFlip = 0; wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1);
+    return { eyebrow: outcome === 'caught' ? 'Caught, and it confessed' : 'Escaped, then came back anyway', title: nm(i), quip: outcome === 'caught' ? 'You chased down a runaway wheel. Your reward: {n} wins.' : 'The wheel outran you, got bored, and came back. {n} wins.' };
+  } },
+  { id: 'disco', name: 'Disco Fever', emoji: '🪩', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 7, dur: 8800, easing: ease.outQuint });
+    await sleep(900);
+    await twistHit(this);
+    const saved = slices.map((sl) => sl.mat.color.clone());
+    const restore = () => { stage.classList.remove('disco'); slices.forEach((sl, k) => saved[k] && sl.mat.color.copy(saved[k])); wheelRoot.position.y = 0; rootFlip = 0; };
+    onCleanup(restore);
+    stage.classList.add('disco'); setBulbs('disco', 8500); setMood('happy', 9000);
+    const stopMusic = Sound.disco(8);
+    say('DISCO FEVER!! 🕺', 3000);
+    const n = N();
+    const party = tween(7400, (_, t) => {
+      slices.forEach((sl, k) => sl.mat.color.setHSL(((k / n) + t * 4) % 1, 0.9, 0.55));
+      wheelRoot.position.y = Math.abs(Math.sin(t * Math.PI * 16)) * 0.5;
+      rootFlip = Math.sin(t * Math.PI * 8) * 0.15;
+      if (rnd() < 0.04) confetti(25, new THREE.Vector3(rand(-5, 5), rand(1, 4), 1.5));
+    });
+    await sleep(3200);
+    say('Do the hustle!', 2000);
+    await party; await p;
+    stopMusic(); restore();
+    return { eyebrow: 'Picked on the dance floor', title: nm(i), quip: '{n} wins, and is legally required to dance now. Those are the rules of disco.' };
+  } },
+  { id: 'hypnosis', name: 'Hypnosis', emoji: '🌀', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 10, dur: 9500, easing: ease.outCubic });
+    await sleep(700);
+    await twistHit(this);
+    const saved = slices.map((sl) => sl.mat.color.clone());
+    const restore = () => { stage.classList.remove('hypno'); slices.forEach((sl, k) => { if (saved[k]) { sl.mat.color.copy(saved[k]); setLabel(k, sl.name); } }); cam.zoom = 0; };
+    onCleanup(restore);
+    slices.forEach((sl, k) => { const c = k % 2 ? '#111111' : '#f4f4f4'; sl.mat.color.set(c); setLabel(k, sl.name, c); });
+    stage.classList.add('hypno'); setMood('sly', 10000);
+    tween(1500, (e) => { cam.zoom = 0.4 * e; }, ease.inOutCubic);
+    Sound.tone(220, 6, { vol: 0.06, slideTo: 110 });
+    await say('Look into the wheel...', 1900);
+    await say('You are getting very... sleepy...', 2100);
+    await say('When I snap my fingers, you will accept the result without complaint.', 2600);
+    await say('...and you will cluck like a chicken.', 1900);
+    await p;
+    Sound.ding(); shake(0.2);
+    await say('*SNAP*', 900);
+    await tween(700, (e) => { cam.zoom = 0.4 * (1 - e); }, ease.inOutCubic);
+    restore();
+    return { eyebrow: 'You have been hypnotized to accept', title: nm(i), quip: '{n} wins. You feel strangely okay with this. Also, please stop clucking.' };
+  } },
+  { id: 'wave', name: 'Stadium Wave', emoji: '🙌', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    onCleanup(resetSliceTransforms);
+    await say('EVERYBODY DO THE WAVE!', 1600);
+    const n = N(), s = TAU / n;
+    const flip = (k, dur, turns, jump) => {
+      const m = slices[k].mesh; const c = (k + 0.5) * s; const axis = new THREE.Vector3(Math.cos(c), Math.sin(c), 0);
+      return tween(dur, (e) => { m.setRotationFromAxisAngle(axis, TAU * turns * e); m.position.set(0, 0, Math.sin(e * Math.PI) * jump); }, ease.inOutCubic).then(() => { m.rotation.set(0, 0, 0); m.position.set(0, 0, 0); });
+    };
+    let last;
+    for (let lap = 0; lap < (n > 40 ? 1 : 2); lap++) {
+      for (let q = 0; q < n; q++) {
+        const k = (i + 1 + q) % n;
+        last = flip(k, 650, 1, 0.9);
+        if (q % Math.max(1, Math.floor(n / 8)) === 0) Sound.noise(0.25, { type: 'bandpass', f: 900, f2: 1800, vol: 0.12 });
+        await sleep(Math.max(8, 1300 / n));
+      }
+    }
+    await last;
+    Sound.fanfare();
+    await Promise.all([flip(i, 1400, 3, 1.8), glow(i, 1400)]);
+    resetSliceTransforms();
+    return { eyebrow: 'Did the biggest wave', title: nm(i), quip: 'The whole wheel did the wave. {n} did a triple backflip at the end, so {n} wins.' };
+  } },
+);
+
 /* After the result card appears, sometimes the wheel is not done yet. */
 async function aftershock(prev, kind) {
   const n = N(); const from = currentIndex();
@@ -2784,7 +2787,7 @@ async function spin(forced = null) {
   const i = randInt(N());
   const forcedAfter = typeof forced === 'string' && forced.includes('+') ? forced.split('+')[1] : null;
   if (forcedAfter) forced = forced.split('+')[0];
-  const twist = forced ? ALL_TWISTS.find((t) => t.id === forced) : chooseTwist();
+  const twist = (forced && ALL_TWISTS.find((t) => t.id === forced)) || chooseTwist();
   let result;
   try {
     result = await twist.run(i);
@@ -2795,7 +2798,7 @@ async function spin(forced = null) {
   } catch (err) {
     console.error(err);
     freeSpin = 0; pointerPivot.position.copy(pointerHome); pointerPivot.rotation.set(0, 0, 0); pointerAway = false; pointerPivot.visible = true;
-    wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1); wheel.position.set(0, 0, 0); wheel.rotation.x = wheel.rotation.y = 0;
+    wheelRoot.position.set(0, 0, 0); wheelRoot.scale.setScalar(1); wheelRoot.rotation.x = 0; rootFlip = 0; wheel.position.set(0, 0, 0); wheel.rotation.x = wheel.rotation.y = 0;
     cam.zoom = 0; cam.pull = 1; letterbox(false); modalEl.hidden = true;
     result = { eyebrow: 'The wheel has chosen', title: nm(currentIndex()), quip: 'Something went wrong, so the wheel just pointed at somebody.' };
   }
@@ -2825,7 +2828,7 @@ function applyPendingRemoval() {
    Panel: names, toggles, history
    ========================================================= */
 const namesEl = $('#names');
-function parseNames(text) { return text.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 60); }
+function parseNames(text) { return text.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 100); }
 function readNames() { state.names = parseNames(namesEl.value); }
 function writeNames() { namesEl.value = state.names.join('\n'); updateNameCount(); store.set('names', state.names); }
 function updateNameCount() {
@@ -2845,7 +2848,7 @@ namesEl.addEventListener('input', () => {
 function setNames(list) {
   if (state.busy) return;
   runCleanups(); state.pendingRemoval = null;
-  state.names = list.slice(0, 60); writeNames(); ensureWheel();
+  state.names = list.slice(0, 100); writeNames(); ensureWheel();
 }
 $('#shuffleBtn').addEventListener('click', () => { setNames(shuffle(parseNames(namesEl.value))); say('Shuffled. Not that it matters. Or does it?', 2200); });
 $('#sillyBtn').addEventListener('click', () => { setNames(SILLY_NAMES); say('Ah, the usual suspects.', 2000); });
@@ -2897,8 +2900,8 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects([face, hub, ...slices.map((s) => s.mesh)], false);
   if (!hits.length) return;
-  if (pickResolver && hits[0].object.userData.slice !== undefined) {
-    Sound.pop(); pickResolver(hits[0].object.userData.slice);
+  if (pickResolver && (hits[0].object.userData.slice !== undefined || catchAny)) {
+    Sound.pop(); pickResolver(hits[0].object.userData.slice ?? 0);
   } else if (hits[0].object === face || hits[0].object === hub) {
     Sound.init(); Sound.boing(); shake(0.12);
     if (state.awake) { setMood('shock', 700); say(pick(POKE_LINES), 1800); }
@@ -2976,7 +2979,8 @@ async function boot() {
 boot();
 
 // Handy for testing a specific twist from the console: __twistedWheel.spin('ufo')
-window.__twistedWheel = { spin, state, twists: ALL_TWISTS.map((t) => t.id), currentIndex: () => currentIndex() };
+window.__twistedWheel = { spin, state, twists: ALL_TWISTS.map((t) => t.id), currentIndex: () => currentIndex(),
+  wheelScreenPos: () => { const v = new THREE.Vector3(); wheelRoot.getWorldPosition(v); v.project(camera); const r = canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; } };
 </script>
 </body>
 </html>
