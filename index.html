@@ -497,6 +497,51 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, .chaos-stop:f
 }
 .card .title.typing::after { content: "|"; color: var(--fg); animation: blink .8s steps(2) infinite; }
 
+/* Breaking news ticker */
+.ticker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 98px);
+  z-index: 5;
+  display: flex;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+.ticker b {
+  flex: none;
+  background: var(--coral);
+  color: var(--paper);
+  padding: 8px 14px;
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
+.ticker .track { flex: 1; min-width: 0; overflow: hidden; }
+.ticker .roll { display: flex; width: max-content; white-space: nowrap; padding: 8px 0; animation: roll 22s linear infinite; }
+.ticker .roll span { padding-right: 48px; }
+@keyframes roll { to { transform: translateX(-50%); } }
+
+/* Coin toss, slow motion, mirror universe */
+.countdown.coin { animation: coinflip .3s linear infinite; }
+@keyframes coinflip { to { transform: translate(-50%, -50%) rotateY(360deg); } }
+.stage.slowmo canvas { filter: grayscale(.75) contrast(1.25) brightness(1.05); }
+.stage canvas { transition: filter .3s, transform .6s cubic-bezier(.6, -0.3, .4, 1.3); }
+.stage.mirror canvas { transform: scaleX(-1); }
+
+/* Audience poll bars */
+.bars { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.barrow { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 3em; gap: 10px; align-items: center; font-size: 14px; }
+.barrow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barrow .bar { height: 16px; background: var(--ink); border-radius: 4px; overflow: hidden; }
+.barrow .bar i { display: block; height: 100%; width: 0; background: var(--sky); transition: width 1.4s cubic-bezier(.2, .8, .3, 1); }
+.barrow.lead .bar i { background: var(--coral); }
+.barrow b { font-family: var(--mono); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+
 /* ---------- Panel ---------- */
 .panel {
   background: var(--ink-2);
@@ -652,6 +697,7 @@ textarea {
     <div class="trailer" id="trailer"></div>
     <div class="vhs-tag" id="vhsTag" hidden>◀◀ REWIND</div>
     <div class="countdown" id="countdown" hidden></div>
+    <div class="ticker" id="ticker" hidden><b>BREAKING NEWS</b><div class="track"><div class="roll" id="tickerRoll"></div></div></div>
 
     <button class="stop-btn" id="stopBtn" hidden>PLEASE STOP</button>
 
@@ -796,7 +842,7 @@ const IDLE_LINES = [
   "Every spin is a new beginning. Also a new ending. That's how circles work.",
   "Do you ever think about how I never get to pick anything for myself?",
   'I studied for a pop quiz once. Nobody asked me anything.', 'If anyone named Kevin shows up, I did not invite him.',
-  'I have 42 plot twists and I am not afraid to use them.', 'Please do not unplug me during an update.',
+  'I have 51 plot twists and I am not afraid to use them.', 'I tried karaoke once. The neighbors filed a noise complaint against a wheel.', 'In the mirror universe I am a square. It is very sad there.', 'Please do not unplug me during an update.',
   "I can see you. I have eyes. Wheels aren't supposed to have eyes.",
   "Turn the chaos up. I won't tell anyone.", 'Someone in that list is about to have the best day of their life. Or a mildly okay one.',
 ];
@@ -824,13 +870,34 @@ const FIFTY_Q = [
   { q: 'What is the airspeed velocity of a wheel?', a: ['Fast', 'Round', 'Yes'] },
 ];
 const AUTOCORRECT = { a: 'Avocado', b: 'Burrito', c: 'Cabbage', d: 'Duck', e: 'Eggplant', f: 'Flamingo', g: 'Goose', h: 'Hamster', i: 'Iguana', j: 'Jellybean', k: 'Kumquat', l: 'Llama', m: 'Muffin', n: 'Noodle', o: 'Otter', p: 'Potato', q: 'Quiche', r: 'Raccoon', s: 'Sausage', t: 'Taco', u: 'Unicorn', v: 'Vacuum', w: 'Waffle', x: 'Xylophone', y: 'Yam', z: 'Zucchini' };
+const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+const HOROSCOPES = [
+  'Mercury is in retrograde. This means nothing, but it sounds important.',
+  'Today you will be chosen by a circle. Embrace it.',
+  'Avoid ladders, black cats and wheels. Too late for the last one.',
+  'A stranger will ask you to do a task. It is this task.',
+  'Your lucky color is whatever color your slice was.',
+  'The moon says congratulations. The sun says whatever.',
+  'Jupiter aligns with your snack drawer. Prosperity awaits.',
+  'You will soon receive great responsibility. Pretend you are busy.',
+];
+const FORTUNES = [
+  'Help! I am being held prisoner in a fortune cookie factory.',
+  'You will find a fortune in a cookie. Oh look, you did.',
+  'Ignore the previous cookie.',
+  'The winner is not the one you expect. Unless you expected this.',
+  'You will be hungry again in one hour.',
+  'A wheel will change your life. Mostly by giving you chores.',
+];
+const GROUNDS = ['The wheel was looking at me funny.', "I had my eyes closed, so it doesn't count.", 'Hearsay.', 'I called dibs in 2019.', 'The pointer is biased toward vowels.', 'I was told there would be snacks.'];
+const SONG = ['Round and round and round I go', "Who's the winner? I don't know", "I've got names and I've got flair", 'One of you is going... where?', "To the winner's circle! (It's me. I'm the circle.)"];
 const STRANGERS = ['Kevin', 'Gary', 'Brenda', 'Todd', 'A Raccoon', 'Gerald (?)', 'Mysterious Greg', 'Steve from Nowhere', 'Linda'];
 const BRIBE_ITEMS = ['half a sandwich', 'a coupon for one (1) hug', 'a very shiny rock', 'a cold french fry', 'two expired bus tickets', 'a drawing of a horse'];
 const CHAOS = [
   { name: 'Honest', odds: 0, desc: 'Boring but fair. No twists, no jokes at your expense. Use this when the decision actually matters.' },
   { name: 'Mild', odds: 0.35, desc: 'A little drama now and then: fake-outs, pop quizzes, a mandatory software update, 50 questions (4 of them). The winner is always a real person.' },
-  { name: 'Spicy', odds: 0.6, desc: 'Frequent plot twists. Bribes, hidden names, a shell game, hot potato, a power outage, hold music, pizza.' },
-  { name: 'Unhinged', odds: 0.9, desc: 'Almost every spin goes off the rails. Aliens. Gravity failures. Strangers named Kevin. The wheel may nominate itself.' },
+  { name: 'Spicy', odds: 0.6, desc: 'Frequent plot twists. Bribes, hidden names, a shell game, hot potato, a power outage, karaoke, courtroom objections, pizza.' },
+  { name: 'Unhinged', odds: 0.9, desc: 'Almost every spin goes off the rails. Aliens. Gravity failures. Strangers named Kevin. The mirror universe. The wheel may nominate itself.' },
 ];
 
 /* =========================================================
@@ -2263,6 +2330,162 @@ TWISTS.push(
     await say(`Does anybody here know a ${stranger}?`, 1900);
     await say(`${stranger}, if you're watching this, please leave.`, 2200);
     return { eyebrow: 'The winner is... nobody knows', title: stranger, quip: `${stranger} is not on the list. Nobody invited ${stranger}. ${stranger} has taken the prize and left through a window.`, foot: `(That slice used to say ${name}. If you need a real person: ${name}.)`, winner: name };
+  } },
+);
+
+/* ---------- Season 3: the road to 50 ---------- */
+function dimOthers(keep) {
+  let done = false;
+  const saved = slices.map((sl) => sl.mat.color.clone());
+  slices.forEach((sl, k) => { if (!keep.includes(k)) { sl.mat.color.multiplyScalar(0.22); sl.label.material.color.setScalar(0.35); } });
+  const restore = () => { if (done) return; done = true; slices.forEach((sl, k) => { if (saved[k]) sl.mat.color.copy(saved[k]); sl.label.material.color.setScalar(1); }); };
+  onCleanup(restore);
+  return restore;
+}
+TWISTS.push(
+  /* Mild */
+  { id: 'horoscope', name: 'Horoscope', emoji: '🔮', tier: 1, async run(i) {
+    await say('Consulting the stars...', 1500);
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const sign = pick(SIGNS);
+    setMood('sly', 3000);
+    await say(`${nm(i)} is clearly a ${sign}. I can tell by the slice.`, 2300);
+    return { eyebrow: `Chosen by the stars (${sign})`, title: nm(i), quip: `Today's ${sign} horoscope: ${pick(HOROSCOPES)}`, foot: '(The wheel guessed the star sign. It is not qualified to read stars, palms, or most things.)' };
+  } },
+  { id: 'fortune', name: 'Fortune Cookie', emoji: '🥠', tier: 1, async run(i) {
+    say(pick(SPIN_LINES));
+    const p = spinToIndex(i, { turns: 5 });
+    await sleep(1200);
+    const restore = hideLabels('???');
+    await p;
+    await twistHit(this);
+    const name = nm(i);
+    const nums = shuffle([...Array(60).keys()].map((k) => k + 1)).slice(0, 4).sort((a, b) => a - b).join(', ');
+    await modalChain([
+      { title: 'A fortune cookie appears', html: '<div class="env">🥠</div><p style="margin:0">The wheel has baked the winner\'s name into a fortune cookie. Do not ask how.</p>', buttons: [{ label: 'Crack it open', v: 1, primary: true }] },
+      { title: 'Your fortune', html: `<p class="q">"${esc(pick(FORTUNES))}"</p><p style="margin:6px 0 0">On the back, in tiny letters:</p><p class="reveal-name">${esc(name)}</p><p class="hint">Lucky numbers: ${nums}</p>`, buttons: [{ label: 'Eat the cookie', v: 1, primary: true }] },
+    ]);
+    restore();
+    Sound.pop();
+    return { eyebrow: 'As foretold by a cookie', title: name, quip: '{n} was destined to win. The cookie has been eaten. The evidence is gone.' };
+  } },
+  { id: 'coin', name: 'Coin Toss', emoji: '🪙', tier: 1, async run(i) {
+    const j = otherIndex(i, N());
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 4 });
+    await twistHit(this);
+    const restore = dimOthers([i, j]);
+    await say(`It's down to two finalists: ${nm(i)} and ${nm(j)}. Let's settle this with a coin toss!`, 2600);
+    const cd = $('#countdown'); cd.textContent = '🪙'; cd.classList.add('coin'); cd.hidden = false;
+    for (let k = 0; k < 6; k++) { Sound.tick(); await sleep(250); }
+    cd.classList.remove('coin'); Sound.thunk();
+    await say('It landed... on its EDGE.', 1800);
+    await say('The odds of that are 1 in 6,000. The wheel will decide instead.', 2300);
+    cd.hidden = true;
+    restore();
+    await spinToIndex(i, { turns: 2, dur: 3000 });
+    return { eyebrow: 'After a coin landed on its edge', title: nm(i), quip: `${nm(j)} was in the final two. The coin is now worth a fortune to collectors. {n} wins the actual thing.` };
+  } },
+
+  /* Spicy */
+  { id: 'slowmo', name: 'Slow Motion', emoji: '🐌', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await rotTo(wheel.rotation.z - TAU * 3.5, 2200, ease.inQuad);
+    await twistHit(this);
+    stage.classList.add('slowmo');
+    onCleanup(() => stage.classList.remove('slowmo'));
+    tween(1200, (e) => { cam.zoom = 0.55 * e; }, ease.inOutCubic);
+    Sound.tone(220, 2.6, { type: 'sawtooth', vol: 0.12, slideTo: 55 });
+    say('S l o w   m o t i o n   f o r   d r a m a t i c   e f f e c t', 4500);
+    await rotTo(targetFor(i, -1, 1), 7500, ease.outQuint);
+    stage.classList.remove('slowmo');
+    await tween(800, (e) => { cam.zoom = 0.55 * (1 - e); }, ease.inOutCubic);
+    return { eyebrow: 'Revealed in slow motion', title: nm(i), quip: 'That took 7 seconds longer than it needed to. {n} wins in glorious, unnecessary detail.' };
+  } },
+  { id: 'karaoke', name: 'Karaoke Night', emoji: '🎤', tier: 2, async run(i) {
+    await twistHit(this);
+    letterbox(true);
+    onCleanup(() => letterbox(false));
+    const stopMusic = Sound.hold(11);
+    setMood('happy', 11000);
+    const p = spinToIndex(i, { turns: 5, dur: 9500, easing: ease.outQuint });
+    for (const line of SONG) await trailer('🎵 ' + line + ' 🎵', 1900);
+    await p;
+    stopMusic(); Sound.cymbal();
+    letterbox(false);
+    await say('Thank you! I\'ll be here all week. I am bolted to the floor.', 2200);
+    return { eyebrow: 'Serenaded to victory', title: nm(i), quip: 'The wheel would like to thank its fans. All zero of them. {n} wins, and gets the encore.' };
+  } },
+  { id: 'objection', name: 'Objection!', emoji: '⚖️', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    const k = otherIndex(i, N());
+    const winner = nm(i), obj = nm(k);
+    await twistHit(this);
+    shake(0.4);
+    await say(`OBJECTION! ${obj} objects!`, 1800);
+    const ruling = await modal({
+      title: 'Court is in session',
+      html: `<p style="margin:0"><strong>${esc(obj)}</strong> objects to <strong>${esc(winner)}</strong> winning.</p><p class="q">Grounds: "${esc(pick(GROUNDS))}"</p><p style="margin:0">Your honor, how do you rule?</p>`,
+      buttons: [{ label: 'Sustained', v: 's' }, { label: 'Overruled', v: 'o', primary: true }],
+    });
+    Sound.thunk(); await sleep(180); Sound.thunk();
+    if (ruling === 's') {
+      await say(`Sustained! The win goes to ${obj}. ${winner} may appeal to the Supreme Wheel.`, 2400);
+      await spinToIndex(k, { dir: 0, turns: 0, dur: 1600, easing: ease.inOutCubic });
+      return { eyebrow: 'Won on appeal', title: obj, quip: `${winner} has been overruled by a judge who is also a person clicking a button. {n} wins.` };
+    }
+    await say(`Overruled! ${obj}, please sit down.`, 2000);
+    return { eyebrow: 'Upheld in court', title: winner, quip: `${obj}'s objection was overruled. {n} wins, and is now legally a winner in the eyes of the wheel.` };
+  } },
+  { id: 'audience', name: 'Ask the Audience', emoji: '📊', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const others = shuffle([...Array(N()).keys()].filter((k) => k !== i)).slice(0, 2);
+    const raw = [{ label: 'A sandwich', pct: 38 + randInt(8), lead: true }, { label: nm(i), pct: 24 + randInt(8) }, ...others.map((k) => ({ label: nm(k), pct: 4 + randInt(10) }))];
+    const sum = raw.reduce((a, r) => a + r.pct, 0);
+    raw.forEach((r) => { r.pct = Math.round((r.pct / sum) * 100); });
+    await modal({
+      title: 'Ask the audience',
+      html: `<p style="margin:0">The studio audience has voted on who should win.</p><div class="bars">${raw.map((r) => `<div class="barrow${r.lead ? ' lead' : ''}"><span>${esc(r.label)}</span><div class="bar"><i data-w="${r.pct}"></i></div><b>${r.pct}%</b></div>`).join('')}</div>`,
+      buttons: [{ label: 'Accept the results', v: 1, primary: true }],
+      mount(body) { setTimeout(() => body.querySelectorAll('.bar i').forEach((el) => { el.style.width = el.dataset.w + '%'; }), 60); },
+    });
+    await say('The sandwich is not eligible. It is a sandwich.', 2100);
+    await say(`Second place takes it: ${nm(i)}.`, 1600);
+    return { eyebrow: 'Runner-up to a sandwich', title: nm(i), quip: '{n} lost the audience vote to a sandwich and won anyway. The sandwich has been eaten in protest.' };
+  } },
+  { id: 'news', name: 'Breaking News', emoji: '📰', tier: 2, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    Sound.fanfare();
+    const name = nm(i), other = nm(otherIndex(i, N()));
+    const heads = [`Local wheel picks ${name}. Experts baffled.`, 'Pointer denies all involvement.', 'Confetti stocks up 400%.', `${other} "devastated," seen eating cereal for dinner.`, 'Weather: spinning, with a chance of glitter.', `Neighbors describe ${name} as "quiet" and "kept to themselves."`, 'Sports: wheel still undefeated at being round.'];
+    const text = heads.map((h) => `<span>${esc(h)}</span>`).join('');
+    $('#tickerRoll').innerHTML = text + text;
+    $('#ticker').hidden = false;
+    onCleanup(() => { $('#ticker').hidden = true; });
+    await say('We interrupt this spin for breaking news.', 2200);
+    await say('Back to you in the studio, Wheel.', 1800);
+    return { eyebrow: 'As seen on the news', title: name, quip: '{n} is all over the news. Reporters are camped outside. One of them is a raccoon.' };
+  } },
+
+  /* Unhinged */
+  { id: 'mirror', name: 'Mirror Universe', emoji: '🪞', tier: 3, async run(i) {
+    say(pick(SPIN_LINES));
+    await spinToIndex(i, { turns: 5 });
+    await twistHit(this);
+    const name = nm(i);
+    const rev = [...name].reverse().join('');
+    stage.classList.add('mirror'); Sound.whoosh();
+    onCleanup(() => stage.classList.remove('mirror'));
+    await sleep(700);
+    await say('Welcome to the mirror universe. Everything here is backwards.', 2400);
+    await say('.sdrawkcab gnihtyreve neve, seY', 1800);
+    return { eyebrow: 'Winner (mirror universe)', title: rev, quip: `In the mirror universe, ${rev} won. Everyone there has a goatee, including the wheel.`, foot: `(Back in our universe, that's ${name}. Close this card to return.)`, winner: name };
   } },
 );
 
